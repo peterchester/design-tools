@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '7';
+var BGB_BUILD = '8';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -285,7 +285,7 @@ var BGB = (function () {
     { id: 'about', title: 'About the Brand', build: buildAbout },
     { id: 'logo', title: 'Primary Logo', build: buildLogo },
     { id: 'variations', title: 'Logo Variations', build: buildVariations,
-      need: function (c) { return c.shapeSet.length > 1 || c.colorSet.length > 1; } },
+      need: function (c) { return c.shapeSet.length > 1 || c.colorSet.length > 1 || !!c.smallPair; } },
     { id: 'mark', title: 'Logo Mark', build: buildMark, need: function (c) { return !!c.markPair; } },
     { id: 'clear', title: 'Clear Space and Minimum Size', build: buildClear },
     { id: 'misuse', title: 'Logo Misuse', build: buildMisuse },
@@ -587,7 +587,8 @@ var BGB = (function () {
     primary: 'Primary logo. Use it whenever it fits.',
     wide: 'Wide. For headers, banners and other wide spaces.',
     square: 'Square. For compact spaces such as social avatars.',
-    tall: 'Tall. For narrow, vertical spaces.'
+    tall: 'Tall. For narrow, vertical spaces.',
+    small: 'Small use only. For favicons, social icons and other tiny spaces.'
   };
 
   function buildVariations(ctx, sec) {
@@ -598,6 +599,7 @@ var BGB = (function () {
     var list = [];
     for (i = 0; i < ctx.shapeSet.length; i++) if (ctx.shapeSet[i].pair === ctx.primary) list.push(ctx.shapeSet[i]);
     for (i = 0; i < ctx.shapeSet.length; i++) if (ctx.shapeSet[i].pair !== ctx.primary) list.push(ctx.shapeSet[i]);
+    if (ctx.smallPair) list.push({ shape: 'small', pair: ctx.smallPair });
 
     // Color versions other than the primary's own (already shown above)
     var colors = ctx.colorSet.slice(1);
@@ -722,12 +724,13 @@ var BGB = (function () {
     para(ctx.layer, 'Never reproduce the logo smaller than ' + ctx.minSize + '.',
       rx, y - 178 * k, rw, 60 * k, ctx.fb, 10 * k, ctx.inkC, 15 * k);
     // Minimum size samples, drawn at the sizes typed in (actual size when they fit)
+    var sp = ctx.smallPair || ctx.primary, stb = tileBg(ctx, sp), srv = logoFor(ctx, stb.rgb, sp).rev;
     var sizes = parseMinSizes(ctx.minSize);
     var top0 = y - 246 * k, sx = rx, sy = top0, rowH = 0, gap = 22 * k;
     var maxH = Math.max(40 * k, top0 - ctx.cb - 20 * k);
     if (!sizes.length) sizes = [{ pts: 0, label: '', tall: false }];
     for (var si = 0; si < sizes.length; si++) {
-      var sz = sizes[si], mini = placeLogo(ctx, rv);
+      var sz = sizes[si], mini = placeLogo(ctx, srv, sp);
       var sc = sz.pts ? (sz.tall ? sz.pts / mini.height : sz.pts / mini.width) : (20 * k / mini.height);
       var fitF = Math.min(1, (rw * 0.9) / (mini.width * sc), maxH / (mini.height * sc));
       sc *= fitF;
@@ -735,14 +738,14 @@ var BGB = (function () {
       if (sx > rx && sx + mini.width > rx + rw) { sx = rx; sy -= rowH + 24 * k; rowH = 0; }
       mini.left = sx;
       mini.top = sy;
-      if (tb.dark) {
+      if (stb.dark) {
         var pad = 6 * k;
-        var bgr = rect(ctx.layer, mini.left - pad, mini.top + pad, mini.width + 2 * pad, mini.height + 2 * pad, tb.fill);
+        var bgr = rect(ctx.layer, mini.left - pad, mini.top + pad, mini.width + 2 * pad, mini.height + 2 * pad, stb.fill);
         bgr.zOrder(ZOrderMethod.SENDBACKWARD);
       }
       if (sz.label) {
-        text(ctx.layer, sz.label + (fitF < 0.999 ? ' (scaled to fit)' : ' (actual size)'),
-          sx, sy - mini.height - (tb.dark ? 12 : 6) * k, ctx.fb, 7.5 * k, ctx.mutedC);
+        text(ctx.layer, sz.label + (fitF < 0.999 ? ' (scaled to fit)' : ' (actual size)') + (ctx.smallPair ? ', small-use logo' : ''),
+          sx, sy - mini.height - (stb.dark ? 12 : 6) * k, ctx.fb, 7.5 * k, ctx.mutedC);
       }
       rowH = Math.max(rowH, mini.height + 14 * k);
       sx += mini.width + gap;
@@ -1012,11 +1015,17 @@ var BGB = (function () {
       for (var q = 0; q < logos.length; q++) if (test(logos[q])) return logos[q];
       return null;
     }
+    function isSmall(x) { return x.use === 'small'; }
     function whiteFor(e) {
-      return findLogo(function (x) { return x.color === 'white' && x.content === e.content && x.shape === e.shape; }) ||
-        findLogo(function (x) { return x.color === 'white' && x.content === e.content; }) ||
-        findLogo(function (x) { return x.color === 'white' && x.shape === e.shape; }) ||
-        findLogo(function (x) { return x.color === 'white'; });
+      function chain(sameUse) {
+        function ok(x) { return x.color === 'white' && (!sameUse || isSmall(x) === isSmall(e)); }
+        return findLogo(function (x) { return ok(x) && x.content === e.content && x.shape === e.shape; }) ||
+          findLogo(function (x) { return ok(x) && x.content === e.content; }) ||
+          findLogo(function (x) { return ok(x) && x.shape === e.shape; }) ||
+          findLogo(function (x) { return ok(x); });
+      }
+      return chain(true) || (isSmall(e) ? chain(false) : null) ||
+        findLogo(function (x) { return x.color === 'white' && !isSmall(x); });
     }
     function pairFor(e) {
       if (!e) return null;
@@ -1035,8 +1044,8 @@ var BGB = (function () {
     }
 
     var primE = findLogo(function (x) { return x.primary; }) ||
-      findLogo(function (x) { return x.content !== 'mark' && x.color === 'full'; }) ||
-      findLogo(function (x) { return x.color !== 'white'; }) || logos[0];
+      findLogo(function (x) { return x.content !== 'mark' && x.color === 'full' && !isSmall(x); }) ||
+      findLogo(function (x) { return x.color !== 'white' && !isSmall(x); }) || logos[0];
     var primary = pairFor(primE);
 
     var shapeSet = [], shapes = ['wide', 'square', 'tall'];
@@ -1045,25 +1054,31 @@ var BGB = (function () {
       // Shape variants of the same kind of logo as the primary (marks if the
       // primary is a mark), preferring the primary's own color version
       var se = (primE.shape === sh) ? primE :
-        (findLogo(function (x) { return x.content === primE.content && x.shape === sh && x.color === primE.color; }) ||
-         findLogo(function (x) { return x.content === primE.content && x.shape === sh && x.color !== 'white'; }));
+        (findLogo(function (x) { return !isSmall(x) && x.content === primE.content && x.shape === sh && x.color === primE.color; }) ||
+         findLogo(function (x) { return !isSmall(x) && x.content === primE.content && x.shape === sh && x.color !== 'white'; }));
       if (se) shapeSet.push({ shape: sh, pair: se === primE ? primary : pairFor(se) });
     }
 
     var colorSet = [{ color: primE.color === 'one' ? 'one' : 'full', item: primary.logo, prof: primary.prof }];
     var oneE = primE.color === 'one' ? null :
-      findLogo(function (x) { return x.color === 'one' && x.content === primE.content && x.shape === primE.shape; });
+      findLogo(function (x) { return !isSmall(x) && x.color === 'one' && x.content === primE.content && x.shape === primE.shape; });
     if (oneE) colorSet.push({ color: 'one', item: itemOf(oneE), prof: logoProfile(itemOf(oneE)) || cfgProfile(oneE) });
     var whE = whiteFor(primE);
     if (whE) colorSet.push({ color: 'white', item: itemOf(whE) });
 
     // The Logo Mark page compares "mark alone" with "mark with words", so it
     // needs both. A set of marks only has no words version to compare.
-    var hasLockup = !!findLogo(function (x) { return x.content !== 'mark' && x.color !== 'white'; });
+    var hasLockup = !!findLogo(function (x) { return !isSmall(x) && x.content !== 'mark' && x.color !== 'white'; });
     var markE = !hasLockup ? null :
-      (findLogo(function (x) { return x.content === 'mark' && x.color === 'full'; }) ||
-       findLogo(function (x) { return x.content === 'mark' && x.color !== 'white'; }));
+      (findLogo(function (x) { return !isSmall(x) && x.content === 'mark' && x.color === 'full'; }) ||
+       findLogo(function (x) { return !isSmall(x) && x.content === 'mark' && x.color !== 'white'; }));
     var markPair = markE ? pairFor(markE) : null;
+
+    // A logo made for small sizes: used for the minimum size samples and shown
+    // on Logo Variations with a small-use note
+    var smallE = findLogo(function (x) { return isSmall(x) && x.color === primE.color; }) ||
+      findLogo(function (x) { return isSmall(x) && x.color !== 'white'; });
+    var smallPair = smallE ? pairFor(smallE) : null;
 
     var coverPair = primary;
     for (i = 0; i < shapeSet.length; i++) if (shapeSet[i].shape === 'wide') coverPair = shapeSet[i].pair;
@@ -1082,7 +1097,7 @@ var BGB = (function () {
       fh: fh, fb: fb, hStyles: familyStyles(fontCache, fh.name, 12, cfg.hShow), bStyles: familyStyles(fontCache, fb.name, 12, cfg.bShow),
       primary: primary, logo: primary.logo, logoRev: primary.rev, isVector: primary.logo.typename === 'GroupItem',
       logoProfile: primary.prof, revProfile: primary.revProf,
-      shapeSet: shapeSet, colorSet: colorSet, markPair: markPair, coverPair: coverPair, bgs: bgs,
+      shapeSet: shapeSet, colorSet: colorSet, markPair: markPair, smallPair: smallPair, coverPair: coverPair, bgs: bgs,
       inkSpot: inkSpot, inkRgb: inkRgb,
       clearPct: parseFloat(cfg.clearPct) || 25, minSize: cfg.minSize || 'the agreed minimum size',
       inkC: tint(inkSpot, 100), mutedC: tint(inkSpot, 60), ruleC: tint(inkSpot, 18), panelC: tint(inkSpot, 5),

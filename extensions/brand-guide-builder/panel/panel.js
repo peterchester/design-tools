@@ -75,7 +75,8 @@
   var TAGS = {
     shape: [['wide', 'Wide'], ['square', 'Square'], ['tall', 'Tall']],
     color: [['full', 'Full color'], ['one', 'One color'], ['white', 'White']],
-    content: [['lockup', 'Mark + words'], ['mark', 'Mark alone']]
+    content: [['lockup', 'Mark + words'], ['mark', 'Mark alone']],
+    use: [['any', 'All sizes'], ['small', 'Small use']]
   };
   function tagLabel(k, v) {
     var t = TAGS[k].filter(function (x) { return x[0] === v; })[0];
@@ -146,6 +147,7 @@
   var NAME_ONE = /(black|mono|1c|one.?colou?r|single.?colou?r|grayscale|greyscale)/i;
   var NAME_WIDE = /(horizontal|wide|landscape|banner)/i;
   var NAME_TALL = /(vertical|stacked|tall|portrait)/i;
+  var NAME_SMALL = /(small|mini|tiny|favicon|simplified|simple|reduced|micro)/i;
 
   // Guess shape / color / content for every logo. Content needs the whole set
   // (a mark has far fewer shapes than the lockups it appears in).
@@ -179,6 +181,8 @@
       else if (a.paths && maxPaths >= 4 && a.paths <= maxPaths * 0.5 && r && r > 0.7 && r < 1.45 &&
         !sameArtAsRicher(l, r)) auto.content = 'mark';
       else auto.content = 'lockup';
+      // small use: only from the file name; there is no reliable visual tell
+      auto.use = NAME_SMALL.test(n) ? 'small' : 'any';
       l.auto = auto;
     });
   }
@@ -189,7 +193,7 @@
     if (manual >= 0) return manual;
     var best = -1, bestScore = -1e9;
     state.logos.forEach(function (l, i) {
-      if (eff(l, 'content') === 'mark' || eff(l, 'color') === 'white') return;
+      if (eff(l, 'content') === 'mark' || eff(l, 'color') === 'white' || eff(l, 'use') === 'small') return;
       var r = l.a && l.a.w && l.a.h ? l.a.w / l.a.h : 1;
       var score = -Math.abs(Math.log(r)) * 2 + colorfulness(l.a && l.a.colors) + (eff(l, 'color') === 'full' ? 1 : 0) +
         (isRaster(l.path) ? 0 : 0.5);   // vectors print better: they win ties
@@ -198,7 +202,7 @@
     if (best >= 0) return best;
     // No logo with words: the best non-white mark is the primary
     state.logos.forEach(function (l, i) {
-      if (eff(l, 'color') === 'white') return;
+      if (eff(l, 'color') === 'white' || eff(l, 'use') === 'small') return;
       var r = l.a && l.a.w && l.a.h ? l.a.w / l.a.h : 1;
       var score = -Math.abs(Math.log(r)) * 2 + colorfulness(l.a && l.a.colors) + (eff(l, 'color') === 'full' ? 1 : 0) +
         (isRaster(l.path) ? 0 : 0.5);   // vectors print better: they win ties
@@ -305,7 +309,7 @@
         '<button class="icon del" title="Remove">&#x2715;</button>';
       var tags = $('.ltags', card);
       if (!l.a) tags.innerHTML = '<span class="pending">Analyzing...</span>';
-      else ['shape', 'color', 'content'].forEach(function (k) {
+      else ['shape', 'color', 'content', 'use'].forEach(function (k) {
         var b = document.createElement('button');
         var v = eff(l, k), changed = l.set && l.set[k] && l.set[k] !== (l.auto && l.auto[k]);
         b.className = 'tag' + (changed ? ' set' : '');
@@ -893,7 +897,7 @@
       logos: (function () {
         var pi = primaryIndex();
         return state.logos.map(function (l, i) {
-          return { path: l.path, shape: eff(l, 'shape'), color: eff(l, 'color'), content: eff(l, 'content'), primary: i === pi,
+          return { path: l.path, shape: eff(l, 'shape'), color: eff(l, 'color'), content: eff(l, 'content'), use: eff(l, 'use'), primary: i === pi,
             colors: isRaster(l.path) && l.a && l.a.colors ? l.a.colors : null };
         });
       })(),

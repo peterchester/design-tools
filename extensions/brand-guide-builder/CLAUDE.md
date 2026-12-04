@@ -26,6 +26,7 @@ script/Brand-Guide-Builder.jsx   standalone dialog front end; includes ../panel/
 - Primary: most square, most colorful non-mark, non-white logo; vectors win ties; falls back to marks when there are no "mark + words" files. Star overrides.
 - Engine picks (`build`): white match per logo (same content + shape, then same content, then same shape, then any white; else auto-whiten vectors), shape variants of the same content as the primary, color versions of the primary, a mark (only when a "mark + words" logo also exists), cover logo = wide variant if present. Sections with `need()` are skipped when empty.
 - Image logos are scored with colors measured in the panel (`cfg.logos[].colors`).
+- Fourth tag `use`: `any` | `small` (guessed only from file names: small, mini, tiny, favicon, simplified...). Small-use logos are excluded from primary, shape variants, color versions and the mark; `smallPair` drives the minimum size samples and adds a small-use tile to Logo Variations. White matching prefers the same `use`.
 
 ## Contrast rules
 
