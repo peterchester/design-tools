@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '6';
+var BGB_BUILD = '7';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -721,12 +721,49 @@ var BGB = (function () {
     text(ctx.layer, 'Minimum size', rx, y - 150 * k, ctx.fh, 15 * k, ctx.inkC);
     para(ctx.layer, 'Never reproduce the logo smaller than ' + ctx.minSize + '.',
       rx, y - 178 * k, rw, 60 * k, ctx.fb, 10 * k, ctx.inkC, 15 * k);
-    var mini = fit(placeLogo(ctx, rv), rx, y - 250 * k, rw * 0.5, 20 * k, 'left');
-    if (tb.dark) {
-      var pad = 6 * k;
-      var bgr = rect(ctx.layer, mini.left - pad, mini.top + pad, mini.width + 2 * pad, mini.height + 2 * pad, tb.fill);
-      bgr.zOrder(ZOrderMethod.SENDBACKWARD);
+    // Minimum size samples, drawn at the sizes typed in (actual size when they fit)
+    var sizes = parseMinSizes(ctx.minSize);
+    var top0 = y - 246 * k, sx = rx, sy = top0, rowH = 0, gap = 22 * k;
+    var maxH = Math.max(40 * k, top0 - ctx.cb - 20 * k);
+    if (!sizes.length) sizes = [{ pts: 0, label: '', tall: false }];
+    for (var si = 0; si < sizes.length; si++) {
+      var sz = sizes[si], mini = placeLogo(ctx, rv);
+      var sc = sz.pts ? (sz.tall ? sz.pts / mini.height : sz.pts / mini.width) : (20 * k / mini.height);
+      var fitF = Math.min(1, (rw * 0.9) / (mini.width * sc), maxH / (mini.height * sc));
+      sc *= fitF;
+      mini.resize(sc * 100, sc * 100, true, true, true, true, sc * 100);
+      if (sx > rx && sx + mini.width > rx + rw) { sx = rx; sy -= rowH + 24 * k; rowH = 0; }
+      mini.left = sx;
+      mini.top = sy;
+      if (tb.dark) {
+        var pad = 6 * k;
+        var bgr = rect(ctx.layer, mini.left - pad, mini.top + pad, mini.width + 2 * pad, mini.height + 2 * pad, tb.fill);
+        bgr.zOrder(ZOrderMethod.SENDBACKWARD);
+      }
+      if (sz.label) {
+        text(ctx.layer, sz.label + (fitF < 0.999 ? ' (scaled to fit)' : ' (actual size)'),
+          sx, sy - mini.height - (tb.dark ? 12 : 6) * k, ctx.fb, 7.5 * k, ctx.mutedC);
+      }
+      rowH = Math.max(rowH, mini.height + 14 * k);
+      sx += mini.width + gap;
     }
+  }
+
+  // "120 px wide on screen, 1 in wide in print" -> up to two sizes in points.
+  // px are treated as points (Illustrator's 72 ppi); "tall"/"high" means height.
+  function parseMinSizes(str) {
+    var re = /(\d+(?:\.\d+)?)\s*(px|pt|inches|inch|in|mm|cm)\b(\s*(wide|width|tall|high|height))?/gi;
+    var per = { px: 1, pt: 1, 'in': 72, inch: 72, inches: 72, mm: 72 / 25.4, cm: 72 / 2.54 };
+    var out = [], m;
+    while ((m = re.exec(String(str || ''))) && out.length < 2) {
+      var u = m[2].toLowerCase();
+      out.push({
+        pts: parseFloat(m[1]) * per[u],
+        label: m[1] + ' ' + (u === 'inch' || u === 'inches' ? 'in' : u) + (m[4] && /tall|high|height/i.test(m[4]) ? ' tall' : ' wide'),
+        tall: !!(m[4] && /tall|high|height/i.test(m[4]))
+      });
+    }
+    return out;
   }
 
   function buildMisuse(ctx, sec) {

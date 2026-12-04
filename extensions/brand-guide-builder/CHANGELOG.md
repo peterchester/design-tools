@@ -2,6 +2,7 @@
 
 ## 1.1.0 (in progress)
 
+- **Minimum size samples at real size.** The sizes typed in (px, pt, in, mm, cm; wide or tall) are drawn at that size with an "actual size" caption, scaled down and labeled when they don't fit.
 - **Rounded corners** (10 pt at Letter size, scaled for other sizes) on panels, tiles, swatches and background tiles. Full-bleed pages and clear space marks stay square.
 - **Logo Variations layout.** Primary logo first; each box takes its logo's proportions (wide logos in wide boxes, tall in tall); color versions no longer repeat the primary.
 - **Reload button** (bottom right of the panel) reloads the build engine and the panel without restarting Illustrator.
