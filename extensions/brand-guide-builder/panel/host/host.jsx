@@ -5,18 +5,9 @@
   standalone Brand-Guide-Builder.jsx script. ES3 / ExtendScript only.
 */
 
-// Build number this engine was loaded from (panel/build.json), so the panel
-// can tell when Illustrator is still running an older engine.
-var BGB_BUILD = (function () {
-  try {
-    var f = new File(new File($.fileName).parent.parent.fsName + '/build.json');
-    if (!f.exists) return '?';
-    f.open('r');
-    var m = f.read().match(/"build"\s*:\s*(\d+)/);
-    f.close();
-    return m ? m[1] : '?';
-  } catch (e) { return '?'; }
-})();
+// Build number of this engine file. Set by scripts/hooks/pre-commit; must
+// match panel/build.json, or the panel reports a stale engine.
+var BGB_BUILD = '3';
 
 function bgb_version() { return String(BGB_BUILD); }
 

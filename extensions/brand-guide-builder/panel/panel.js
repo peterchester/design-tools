@@ -931,7 +931,7 @@
       x.send();
     });
   }
-  Promise.all([fetchText('CSXS/manifest.xml'), fetchText('build.json'), host('typeof bgb_version == "function" ? bgb_version() : "?"')])
+  Promise.all([fetchText('CSXS/manifest.xml'), fetchText('build.json'), host('typeof bgb_version == "function" ? bgb_version() : "not loaded"')])
     .then(function (r) {
       var ver = (r[0].match(/ExtensionBundleVersion="([^"]+)"/) || [])[1] || '?';
       var ui = (r[1].match(/"build"\s*:\s*(\d+)/) || [])[1] || '?';

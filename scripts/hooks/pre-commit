@@ -8,7 +8,14 @@ for dir in extensions/*/; do
   [ -f "$f" ] || continue
   if git diff --cached --name-only -- "$ext" | grep -v '/panel/build.json$' | grep -q .; then
     n="$(sed -n 's/.*"build": *\([0-9][0-9]*\).*/\1/p' "$f")"
-    printf '{ "build": %d }\n' "$(( ${n:-0} + 1 ))" > "$f"
+    n=$(( ${n:-0} + 1 ))
+    printf '{ "build": %d }\n' "$n" > "$f"
     git add "$f"
+    # The engine carries the same number, so the panel can spot a stale engine
+    h="$ext/panel/host/host.jsx"
+    if [ -f "$h" ] && grep -q "^var BGB_BUILD = " "$h"; then
+      sed -i.bak "s/^var BGB_BUILD = .*/var BGB_BUILD = '$n';/" "$h" && rm -f "$h.bak"
+      git add "$h"
+    fi
   fi
 done
