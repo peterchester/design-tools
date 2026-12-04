@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '12';
+var BGB_BUILD = '13';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -501,7 +501,15 @@ var BGB = (function () {
       rev = logoFor(ctx, p.rgb, cp).rev;
     }
     fit(placeLogo(ctx, rev, cp), L + M, T - M * 1.2, ctx.W * 0.42, ctx.H * 0.3, 'left');
-    text(ctx.layer, 'Brand Guidelines', L + M, B + M + 70 * k, ctx.fh, 44 * k, fg);
+    // "<Brand> Brand Guidelines", shrunk to fit the page width if the name is long
+    var title = text(ctx.layer, (ctx.brand ? ctx.brand + ' ' : '') + 'Brand Guidelines', L + M, B + M + 70 * k, ctx.fh, 44 * k, fg);
+    var maxW = ctx.W - 2 * M;
+    if (title.width > maxW) {
+      var bottom0 = title.top - title.height;
+      title.textRange.characterAttributes.size = 44 * k * maxW / title.width;
+      title.top = bottom0 + title.height;   // keep it sitting on the same line
+      title.left = L + M;
+    }
     if (ctx.tagline) text(ctx.layer, ctx.tagline, L + M, B + M + 18 * k, ctx.fb, 13 * k, fg);
     text(ctx.layer, 'Version 1.0  |  ' + ctx.dateStr, R - M, B + M + 14 * k, ctx.fb, 8 * k, fg, { align: 'right' });
   }
@@ -1080,8 +1088,7 @@ var BGB = (function () {
       findLogo(function (x) { return isSmall(x) && x.color !== 'white'; });
     var smallPair = smallE ? pairFor(smallE) : null;
 
-    var coverPair = primary;
-    for (i = 0; i < shapeSet.length; i++) if (shapeSet[i].shape === 'wide') coverPair = shapeSet[i].pair;
+    var coverPair = primary;   // the cover always shows the primary logo
 
     // ---- Backgrounds (up to 3) ----
     var bgs = [], bgList = cfg.backgrounds || [];

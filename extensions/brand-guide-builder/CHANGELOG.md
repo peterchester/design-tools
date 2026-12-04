@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.2.0 (in progress)
-
-- Nothing yet.
-
 ## 1.1.0 (December 3, 2026)
 
 - **Small-use logos.** A fourth tag marks logos designed for small sizes (guessed from names like small, mini, favicon, simplified). They are never the primary or a shape variant; the minimum size samples use them, and Logo Variations shows them with a small-use note.
@@ -16,7 +12,7 @@
 - White versions are matched to each logo by shape and content; vectors without one are still auto-whitened.
 - **New pages** (only built when there is something to show): Logo Variations (wide/square/tall plus color versions), Logo Mark (mark alone next to mark with words), Backgrounds.
 - **Backgrounds.** Up to 3 textures or images. The first becomes the cover background when the logo reads on it. Each is shown with the logo on top, with a warning when contrast is low.
-- The cover uses the wide logo when there is one.
+- The cover always shows the primary logo, and its title reads "<Brand name> Brand Guidelines" (shrunk to fit long names).
 - Default font style now prefers Regular over Medium (preference order bug).
 - Contrast fixes: full-color logo preferred whenever it reads; image logos scored with colors measured in the panel; display panels turn dark for all-light logos (white/yellow artwork).
 - Logo Mark page only when both "mark alone" and "mark + words" files exist; white versions match by shape when tags differ.
