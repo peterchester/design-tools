@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '8';
+var BGB_BUILD = '9';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -593,7 +593,7 @@ var BGB = (function () {
 
   function buildVariations(ctx, sec) {
     chrome(ctx, sec.title);
-    var k = ctx.k, g = 16 * k, capH = 30 * k, i;
+    var k = ctx.k, g = 16 * k, capH = 52 * k, i;
 
     // Primary first, then the other shapes (wide, square, tall)
     var list = [];
@@ -615,12 +615,12 @@ var BGB = (function () {
       var m = Math.min(w, h) * 0.16;
       fit(placeLogo(ctx, logoFor(ctx, tb.rgb, e.pair).rev, e.pair), x + m, ctx.cy - m, w - 2 * m, h - 2 * m);
       para(ctx.layer, SHAPE_NOTE[e.pair === ctx.primary ? 'primary' : e.shape], x, ctx.cy - h - 8 * k,
-        Math.max(w, 110 * k), 26 * k, ctx.fb, 8.5 * k, ctx.inkC, 12 * k);
+        Math.max(w, 110 * k), 48 * k, ctx.fb, 8.5 * k, ctx.inkC, 12 * k);
       x += w + g;
     }
     if (!colors.length) return;
 
-    var cy2 = ctx.cy - h - capH - 30 * k;
+    var cy2 = ctx.cy - h - capH - 12 * k;
     text(ctx.layer, 'COLOR VERSIONS', ctx.cx, cy2 + 16 * k, ctx.fb, 8 * k, ctx.mutedC, { tracking: 150 });
     var cr = boxRatio(ctx.primary.logo), cratios = [];
     for (i = 0; i < colors.length; i++) cratios.push(cr);
