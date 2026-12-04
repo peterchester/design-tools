@@ -4,7 +4,7 @@ An Adobe Illustrator panel that builds a complete brand guide document from a lo
 
 ## Install
 
-Download the latest `brand-guide-builder` zip from [Releases](https://github.com/peterchester/design-tools/releases), unzip it, right-click **Install Brand Guide Builder** and choose **Open**. Restart Illustrator and open **Window > Extensions > Brand Guide Builder**.
+Download the latest `brand-guide-builder` zip from [Releases](https://github.com/peterchester/design-tools/releases), unzip it and double-click **Install Brand Guide Builder** (if macOS blocks it, click **Open Anyway** in **System Settings > Privacy & Security**). Restart Illustrator and open **Window > Extensions > Brand Guide Builder**.
 
 ## Use
 

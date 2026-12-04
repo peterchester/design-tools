@@ -28,16 +28,19 @@ scripts/dev-link.sh       symlinks an extension's panel into Illustrator's CEP e
 
 ## Releasing
 
-1. Set the version in `panel/CSXS/manifest.xml` (both `ExtensionBundleVersion` and the Extension `Version`).
-2. Move the changelog's in-progress entry under `## X.Y.Z (date)`.
-3. Commit, then push tag `<name>-vX.Y.Z`. The workflow checks the tag matches the manifest, builds the zip and publishes the release. Claude's cloud session can push branches but not tags (blocked by its network policy), so Peter pushes release tags from his Mac: `git tag <name>-vX.Y.Z <commit> && git push origin <name>-vX.Y.Z`.
-4. Bump the manifest to the next version for ongoing work.
+Full checklist, including Peter's GitHub Desktop tagging steps and a copy-ready install message: [RELEASING.md](RELEASING.md). Key points:
+
+- Two commits per release: `Release <Extension> X.Y.Z` (manifest and changelog set to X.Y.Z), then `Start <Extension> <next>`. The tag goes on the first one, not the top of `main`.
+- Claude can't create tags (pushes and the API are both blocked for this session), and Peter's Terminal has no GitHub login. Peter tags in GitHub Desktop: History, right-click the release commit, Create Tag, Push origin. Desktop only pushes tags it created.
+- The workflow refuses a tag whose version doesn't match the manifest, so a tag on the wrong commit fails safely. Delete it (GitHub > Tags, and `git tag -d` locally) and retag.
+- Claude verifies a release with read-only calls: `gh api repos/peterchester/design-tools/tags`, `.../releases`, and `gh run list`.
+- Brand Guide Builder 1.1.0 (commit `6e733ac`) is the first published release. 1.0.0 (`9df5885`) was never published.
 
 ## How Claude works on this repo
 
 - Peter's clone: `~/Documents/Claude/Projects/Design Tools` on his Mac, dev-linked into Illustrator with `scripts/dev-link.sh`. Edits there show up in Illustrator after reopening the panel (engine changes: restart Illustrator).
 - Claude edits files directly in that folder (the device shell), so Peter can test immediately. Saves made from the cloud copy can land stale versions; if used, verify with `md5sum` on both sides.
-- Commits: git in the device shell needs file-delete permission for its lock files (ask once per session). Claude cannot push from the device shell (no GitHub credentials there): create a `git bundle` of the new commits, stage it to the cloud clone, fetch it there and push from the cloud clone (the Claude GitHub App grants push). Alternatively Peter pushes from his Mac.
+- Commits: git in the device shell needs file-delete permission for its lock files (ask once per session), and has no identity: commit with `git -c "user.name=Peter Chester" -c user.email=peter@allabouttheatre.org commit ...`. Bundles can't be deleted without that permission either; move them into `.git/`. Claude cannot push from the device shell (no GitHub credentials there): create a `git bundle` of the new commits, stage it to the cloud clone, fetch it there and push from the cloud clone (the Claude GitHub App grants push). Alternatively Peter pushes from his Mac.
 - Claude cannot see or operate CEP panels (drawn by a separate CEPHtmlEngine process). Peter tests in Illustrator; Claude tests panel UI in headless Chromium with a mocked `window.__adobe_cep__`, and syntax-checks `.jsx` with `node --check` on a `.js` copy.
 
 ## Approach

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs the __NAME__ panel for Adobe Illustrator.
-# Double-click to run. First time only: right-click > Open if macOS blocks it.
+# Double-click to run. If macOS blocks it: System Settings > Privacy & Security > Open Anyway.
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/__FOLDER__"
