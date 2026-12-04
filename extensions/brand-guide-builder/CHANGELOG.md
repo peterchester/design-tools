@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 (in progress)
+
+- **Clear space hatching.** The clear space zone is a diagonal hatch, white or black at 50% depending on the panel, with solid edges and X markers.
+- **Logo set.** Add any number of logo files at once. Each is tagged by shape (wide/square/tall), color (full/one color/white) and content (mark + words / mark alone). Tags are guessed from size, colors, shape count and file name; click a tag to correct it. Primary = most square, most colorful logo with words (star to override).
+- White versions are matched to each logo by shape and content; vectors without one are still auto-whitened.
+- **New pages** (only built when there is something to show): Logo Variations (wide/square/tall plus color versions), Logo Mark (mark alone next to mark with words), Backgrounds.
+- **Backgrounds.** Up to 3 textures or images. The first becomes the cover background when the logo reads on it. Each is shown with the logo on top, with a warning when contrast is low.
+- The cover uses the wide logo when there is one.
+- Default font style now prefers Regular over Medium (preference order bug).
+- Contrast fixes: full-color logo preferred whenever it reads; image logos scored with colors measured in the panel; display panels turn dark for all-light logos (white/yellow artwork).
+- Logo Mark page only when both "mark alone" and "mark + words" files exist; white versions match by shape when tags differ.
+- Shape variations (and the wide cover logo) come from the same kind of logo as the primary, so mark-only sets get their wide/tall versions.
+- Panel thumbnails of light-only logos get a dark backing.
+
 ## 1.0.0 (December 3, 2026)
 
 First release.

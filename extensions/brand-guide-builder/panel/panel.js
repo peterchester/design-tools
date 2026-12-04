@@ -7,8 +7,9 @@
 
   var PAGES = [
     ['cover', 'Cover'], ['contents', 'Contents'], ['about', 'About the Brand'],
-    ['logo', 'Primary Logo'], ['clear', 'Clear Space'], ['misuse', 'Logo Misuse'],
-    ['palette', 'Color Palette'], ['tints', 'Color Tints'], ['typeH', 'Headline Type'],
+    ['logo', 'Primary Logo'], ['variations', 'Logo Variations'], ['mark', 'Logo Mark'],
+    ['clear', 'Clear Space'], ['misuse', 'Logo Misuse'],
+    ['palette', 'Color Palette'], ['tints', 'Color Tints'], ['backgrounds', 'Backgrounds'], ['typeH', 'Headline Type'],
     ['typeB', 'Body Type'], ['hierarchy', 'Type Hierarchy'], ['closing', 'Closing Page']
   ];
   var PREFERRED = ['Regular', 'Book', 'Roman', 'Normal', 'Medium'];
@@ -69,47 +70,329 @@
   // ---------------------------------------------------------------- logos
   function fileUrl(p) { return 'file://' + encodeURI(p).replace(/#/g, '%23'); }
   function baseName(p) { return p.split(/[\\/]/).pop(); }
+  function isRaster(p) { return /\.(png|jpe?g|gif|webp|tiff?)$/i.test(p); }
 
-  function renderLogo(key) {
-    var box = $(key === 'logoPath' ? '#logo' : '#logoRev');
-    var thumb = $('.thumb', box), name = $('.name', box);
-    var p = state[key];
-    thumb.innerHTML = '';
-    if (!p) {
-      thumb.innerHTML = '<span>' + (key === 'logoPath' ? 'none' : 'auto') + '</span>';
-      name.textContent = key === 'logoPath' ? 'SVG, AI, PDF, EPS or PNG' : 'Vector logos are auto-whitened';
-      name.className = 'name empty';
-      return;
+  var TAGS = {
+    shape: [['wide', 'Wide'], ['square', 'Square'], ['tall', 'Tall']],
+    color: [['full', 'Full color'], ['one', 'One color'], ['white', 'White']],
+    content: [['lockup', 'Mark + words'], ['mark', 'Mark alone']]
+  };
+  function tagLabel(k, v) {
+    var t = TAGS[k].filter(function (x) { return x[0] === v; })[0];
+    return t ? t[1] : '?';
+  }
+  function eff(l, k) { return (l.set && l.set[k]) || (l.auto && l.auto[k]) || TAGS[k][0][0]; }
+
+  // Migrate the v1 single-logo fields into the logo set
+  if (!state.logos) {
+    state.logos = [];
+    if (state.logoPath) state.logos.push({ path: state.logoPath, set: {} });
+    if (state.logoRevPath) state.logos.push({ path: state.logoRevPath, set: { color: 'white' } });
+  }
+  if (!state.backgrounds) state.backgrounds = [];
+
+  // ---- color math for classification
+  function rgbInfo(r, g, b) {
+    var mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, d = mx - mn, h = 0;
+    if (d) {
+      if (mx === r / 255) h = ((g - b) / 255 / d) % 6;
+      else if (mx === g / 255) h = (b - r) / 255 / d + 2;
+      else h = (r - g) / 255 / d + 4;
+      h *= 60; if (h < 0) h += 360;
     }
-    name.textContent = baseName(p);
-    name.title = p;
-    name.className = 'name';
-    if (/\.(svg|png|jpe?g|gif|webp)$/i.test(p)) {
-      var img = new Image();
-      img.onerror = function () { thumb.innerHTML = '<span>' + p.split('.').pop().toUpperCase() + '</span>'; };
-      img.src = fileUrl(p);
-      thumb.appendChild(img);
-    } else {
-      thumb.innerHTML = '<span>' + p.split('.').pop().toUpperCase() + '</span>';
-    }
+    return { h: h, s: mx ? d / mx : 0, v: mx, lum: (0.299 * r + 0.587 * g + 0.114 * b) / 255 };
   }
 
-  document.querySelectorAll('[data-pick]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var key = btn.getAttribute('data-pick');
-      host('bgb_chooseFile("Choose a logo file")').then(function (p) {
-        if (p) { state[key] = p; save(); renderLogo(key); }
+  // colors: [[r,g,b,weight], ...] -> 'full' | 'one' | 'white'
+  function classifyColor(colors) {
+    if (!colors || !colors.length) return null;
+    var tot = 0, white = 0, neutral = 0, hues = [];
+    colors.forEach(function (c) { tot += c[3]; });
+    colors.forEach(function (c) {
+      var i = rgbInfo(c[0], c[1], c[2]), w = c[3] / tot;
+      if (i.lum > 0.88 && i.s < 0.12) { white += w; return; }
+      if (i.s < 0.2 || i.v < 0.12) { neutral += w; return; }
+      for (var k = 0; k < hues.length; k++) {
+        var dh = Math.abs(hues[k].h - i.h); dh = Math.min(dh, 360 - dh);
+        if (dh < 25) { hues[k].w += w; return; }
+      }
+      hues.push({ h: i.h, w: w });
+    });
+    hues = hues.filter(function (x) { return x.w > 0.03; });
+    if (white > 0.8) return 'white';
+    if (!hues.length && white >= 0.5) return 'white';   // white logo with a dark shadow or outline
+    if (!hues.length) return 'one';
+    if (hues.length === 1 && neutral < 0.1) return 'one';
+    return 'full';
+  }
+  // True when almost nothing in the logo is dark enough to show on light gray
+  function lightOnly(colors) {
+    if (!colors || !colors.length) return false;
+    var tot = 0, dark = 0;
+    colors.forEach(function (c) { tot += c[3]; if (rgbInfo(c[0], c[1], c[2]).lum < 0.55) dark += c[3]; });
+    return tot > 0 && dark / tot < 0.05;
+  }
+
+  function colorfulness(colors) {
+    if (!colors || !colors.length) return 0;
+    var tot = 0, sum = 0;
+    colors.forEach(function (c) { tot += c[3]; sum += c[3] * rgbInfo(c[0], c[1], c[2]).s; });
+    return tot ? sum / tot : 0;
+  }
+
+  var NAME_MARK = /(^|[^a-z])(icon|symbol|glyph|favicon|avatar|monogram|badge|emblem|logomark|mark)([^a-z]|$)/i;
+  var NAME_LOCKUP = /(wordmark|logotype|lockup|horizontal|stacked|vertical|signature|full)/i;
+  var NAME_WHITE = /(white|reverse|reversed|knock.?out|inverse|negative)/i;
+  var NAME_ONE = /(black|mono|1c|one.?colou?r|single.?colou?r|grayscale|greyscale)/i;
+  var NAME_WIDE = /(horizontal|wide|landscape|banner)/i;
+  var NAME_TALL = /(vertical|stacked|tall|portrait)/i;
+
+  // Guess shape / color / content for every logo. Content needs the whole set
+  // (a mark has far fewer shapes than the lockups it appears in).
+  // A file with (nearly) the same proportions as a more complex file is a color
+  // version of that artwork (white versions often merge shapes), not a mark.
+  function sameArtAsRicher(l, r) {
+    return state.logos.some(function (o) {
+      if (o === l || !o.a || !o.a.w || !o.a.h) return false;
+      var ro = o.a.w / o.a.h;
+      return Math.abs(ro - r) / r < 0.08 && o.a.paths > l.a.paths;
+    });
+  }
+
+  function classifyAll() {
+    var maxPaths = 0;
+    state.logos.forEach(function (l) { if (l.a && l.a.paths > maxPaths) maxPaths = l.a.paths; });
+    state.logos.forEach(function (l) {
+      var a = l.a || {}, n = baseName(l.path).toLowerCase(), auto = {};
+      var r = a.w && a.h ? a.w / a.h : null;
+      // shape: measured, names only as a fallback
+      if (r) auto.shape = r >= 1.6 ? 'wide' : (r <= 0.7 ? 'tall' : 'square');
+      else auto.shape = NAME_WIDE.test(n) ? 'wide' : (NAME_TALL.test(n) ? 'tall' : 'square');
+      // color: measured, names only as a fallback
+      auto.color = classifyColor(a.colors) ||
+        (NAME_WHITE.test(n) ? 'white' : (NAME_ONE.test(n) ? 'one' : 'full'));
+      // content: names first, then live text, proportions and relative complexity
+      if (NAME_LOCKUP.test(n)) auto.content = 'lockup';
+      else if (NAME_MARK.test(n)) auto.content = 'mark';
+      else if (a.texts > 0) auto.content = 'lockup';
+      else if (r && (r > 2.2 || r < 0.45)) auto.content = 'lockup';
+      else if (a.paths && maxPaths >= 4 && a.paths <= maxPaths * 0.5 && r && r > 0.7 && r < 1.45 &&
+        !sameArtAsRicher(l, r)) auto.content = 'mark';
+      else auto.content = 'lockup';
+      l.auto = auto;
+    });
+  }
+
+  function primaryIndex() {
+    var manual = -1;
+    state.logos.forEach(function (l, i) { if (l.primary) manual = i; });
+    if (manual >= 0) return manual;
+    var best = -1, bestScore = -1e9;
+    state.logos.forEach(function (l, i) {
+      if (eff(l, 'content') === 'mark' || eff(l, 'color') === 'white') return;
+      var r = l.a && l.a.w && l.a.h ? l.a.w / l.a.h : 1;
+      var score = -Math.abs(Math.log(r)) * 2 + colorfulness(l.a && l.a.colors) + (eff(l, 'color') === 'full' ? 1 : 0) +
+        (isRaster(l.path) ? 0 : 0.5);   // vectors print better: they win ties
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    if (best >= 0) return best;
+    // No logo with words: the best non-white mark is the primary
+    state.logos.forEach(function (l, i) {
+      if (eff(l, 'color') === 'white') return;
+      var r = l.a && l.a.w && l.a.h ? l.a.w / l.a.h : 1;
+      var score = -Math.abs(Math.log(r)) * 2 + colorfulness(l.a && l.a.colors) + (eff(l, 'color') === 'full' ? 1 : 0) +
+        (isRaster(l.path) ? 0 : 0.5);   // vectors print better: they win ties
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return best >= 0 ? best : (state.logos.length ? 0 : -1);
+  }
+
+  // ---- analysis: vectors in Illustrator, images in a canvas here
+  function analyzeImage(path, mode) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        var W = img.naturalWidth, H = img.naturalHeight, sc = Math.min(1, 80 / Math.max(W, H));
+        var cw = Math.max(1, Math.round(W * sc)), ch = Math.max(1, Math.round(H * sc));
+        var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        var g = cv.getContext('2d'); g.drawImage(img, 0, 0, cw, ch);
+        var d;
+        try { d = g.getImageData(0, 0, cw, ch).data; } catch (e) { resolve({ ok: true, w: W, h: H }); return; }
+        if (mode === 'avg') {
+          var r = 0, gg = 0, b = 0, n = 0;
+          for (var i = 0; i < d.length; i += 4) { if (d[i + 3] > 128) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; } }
+          resolve({ ok: true, w: W, h: H, rgb: n ? [r / n, gg / n, b / n] : null });
+          return;
+        }
+        // Opaque images: treat the corner color as background and ignore it
+        var opaque = true;
+        for (var k = 3; k < d.length; k += 4) if (d[k] < 250) { opaque = false; break; }
+        var bg = null;
+        if (opaque) {
+          var cs = [0, (cw - 1) * 4, (ch - 1) * cw * 4, ((ch - 1) * cw + cw - 1) * 4];
+          bg = [0, 0, 0];
+          cs.forEach(function (o) { bg[0] += d[o] / 4; bg[1] += d[o + 1] / 4; bg[2] += d[o + 2] / 4; });
+        }
+        var buckets = {};
+        for (var j = 0; j < d.length; j += 4) {
+          if (d[j + 3] < 128) continue;
+          if (bg && Math.abs(d[j] - bg[0]) + Math.abs(d[j + 1] - bg[1]) + Math.abs(d[j + 2] - bg[2]) < 40) continue;
+          var key = (d[j] >> 4) + ',' + (d[j + 1] >> 4) + ',' + (d[j + 2] >> 4);
+          if (!buckets[key]) buckets[key] = [0, 0, 0, 0];
+          var bk = buckets[key]; bk[0] += d[j]; bk[1] += d[j + 1]; bk[2] += d[j + 2]; bk[3]++;
+        }
+        var colors = Object.keys(buckets).map(function (q) {
+          var bk = buckets[q]; return [bk[0] / bk[3], bk[1] / bk[3], bk[2] / bk[3], bk[3]];
+        }).sort(function (x, y) { return y[3] - x[3]; }).slice(0, 24);
+        resolve({ ok: true, w: W, h: H, colors: colors });
+      };
+      img.onerror = function () { resolve({ ok: false }); };
+      img.src = fileUrl(path);
+    });
+  }
+
+  function analyzeVectors(paths) {
+    if (!paths.length) return Promise.resolve({});
+    return host('bgb_analyze(' + JSON.stringify(JSON.stringify(paths)) + ')').then(function (r) {
+      var map = {};
+      if (!r || r.indexOf('ERROR:') === 0) { status(r ? r.slice(6) : 'Could not analyze the files.', 'err'); return map; }
+      JSON.parse(r).forEach(function (x) { map[x.path] = x; });
+      return map;
+    });
+  }
+
+  function analyzeLogos() {
+    var todo = state.logos.filter(function (l) { return !l.a; });
+    if (!todo.length) { classifyAll(); renderLogos(); return Promise.resolve(); }
+    status('Analyzing ' + todo.length + ' file' + (todo.length > 1 ? 's' : '') + '...');
+    var vec = todo.filter(function (l) { return !isRaster(l.path); }).map(function (l) { return l.path; });
+    return analyzeVectors(vec).then(function (map) {
+      return Promise.all(todo.map(function (l) {
+        if (!isRaster(l.path)) {
+          var x = map[l.path] || { ok: false };
+          l.a = { w: x.w, h: x.h, paths: x.paths || 0, texts: x.texts || 0, colors: x.colors || null };
+          l.thumb = x.thumb || '';
+          return null;
+        }
+        return analyzeImage(l.path).then(function (x) {
+          l.a = { w: x.w, h: x.h, paths: 0, texts: 0, colors: x.colors || null };
+          l.thumb = l.path;
+        });
+      }));
+    }).then(function () {
+      classifyAll(); save(); renderLogos();
+      status('Check the tags and click any that look wrong.', 'ok');
+    });
+  }
+
+  function thumbHtml(src, dark) {
+    var cls = 'lthumb' + (dark ? ' dark' : '');
+    if (!src) return '<div class="' + cls + '"><span>no preview</span></div>';
+    return '<div class="' + cls + '"><img src="' + fileUrl(src).replace(/"/g, '%22') + '" onerror="this.parentNode.innerHTML=\'<span>no preview</span>\'"></div>';
+  }
+
+  function renderLogos() {
+    var wrap = $('#logos'), pi = primaryIndex();
+    wrap.innerHTML = '';
+    state.logos.forEach(function (l, i) {
+      var card = document.createElement('div');
+      card.className = 'lcard' + (i === pi ? ' primary' : '');
+      var src = l.thumb || (isRaster(l.path) || /\.svg$/i.test(l.path) ? l.path : '');
+      card.innerHTML = thumbHtml(l.a ? src : '', eff(l, 'color') === 'white' || lightOnly(l.a && l.a.colors)) +
+        '<div class="lname" title="' + l.path.replace(/"/g, '&quot;') + '">' + baseName(l.path) + '</div>' +
+        '<div class="ltags"></div>' +
+        '<button class="icon star" title="' + (i === pi ? 'Primary logo' : 'Make this the primary logo') + '">' + (i === pi ? '&#x2605;' : '&#x2606;') + '</button>' +
+        '<button class="icon del" title="Remove">&#x2715;</button>';
+      var tags = $('.ltags', card);
+      if (!l.a) tags.innerHTML = '<span class="pending">Analyzing...</span>';
+      else ['shape', 'color', 'content'].forEach(function (k) {
+        var b = document.createElement('button');
+        var v = eff(l, k), changed = l.set && l.set[k] && l.set[k] !== (l.auto && l.auto[k]);
+        b.className = 'tag' + (changed ? ' set' : '');
+        b.textContent = tagLabel(k, v);
+        b.title = changed ? 'Set by you. Click to change.' : 'Guessed. Click to change.';
+        b.addEventListener('click', function () {
+          var opts = TAGS[k].map(function (x) { return x[0]; });
+          var next = opts[(opts.indexOf(v) + 1) % opts.length];
+          l.set = l.set || {};
+          if (l.auto && next === l.auto[k]) delete l.set[k]; else l.set[k] = next;
+          save(); renderLogos();
+        });
+        tags.appendChild(b);
       });
+      $('.star', card).addEventListener('click', function () {
+        var was = !!l.primary;
+        state.logos.forEach(function (x) { delete x.primary; });
+        if (!was) l.primary = true;
+        save(); renderLogos();
+      });
+      $('.del', card).addEventListener('click', function () {
+        state.logos.splice(i, 1); classifyAll(); save(); renderLogos();
+      });
+      wrap.appendChild(card);
+    });
+    $('#logosEmpty').style.display = state.logos.length ? 'none' : '';
+  }
+
+  $('#addLogos').addEventListener('click', function () {
+    host('bgb_chooseFiles("Choose logo files")').then(function (r) {
+      var paths = [];
+      try { paths = JSON.parse(r || '[]'); } catch (e) { }
+      var have = state.logos.map(function (l) { return l.path; });
+      paths.forEach(function (p) { if (have.indexOf(p) < 0) state.logos.push({ path: p, set: {} }); });
+      if (!paths.length) return;
+      renderLogos();
+      analyzeLogos();
     });
   });
-  document.querySelectorAll('[data-clear]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var key = btn.getAttribute('data-clear');
-      state[key] = ''; save(); renderLogo(key);
+
+  // ---- backgrounds (up to 3)
+  function renderBgs() {
+    var wrap = $('#bgs');
+    wrap.innerHTML = '';
+    state.backgrounds.forEach(function (b, i) {
+      var card = document.createElement('div');
+      card.className = 'bcard';
+      var src = b.thumb || (isRaster(b.path) || /\.svg$/i.test(b.path) ? b.path : '');
+      card.innerHTML = thumbHtml(src, false) +
+        '<div class="lname" title="' + b.path.replace(/"/g, '&quot;') + '">' + (i === 0 ? '<b>Cover</b> &middot; ' : '') + baseName(b.path) + '</div>' +
+        '<button class="icon up" title="Move up">&#x2191;</button>' +
+        '<button class="icon del" title="Remove">&#x2715;</button>';
+      $('.up', card).disabled = i === 0;
+      $('.up', card).addEventListener('click', function () {
+        state.backgrounds.splice(i - 1, 0, state.backgrounds.splice(i, 1)[0]); save(); renderBgs();
+      });
+      $('.del', card).addEventListener('click', function () {
+        state.backgrounds.splice(i, 1); save(); renderBgs();
+      });
+      wrap.appendChild(card);
+    });
+    $('#addBg').disabled = state.backgrounds.length >= 3;
+  }
+
+  $('#addBg').addEventListener('click', function () {
+    host('bgb_chooseFiles("Choose background files")').then(function (r) {
+      var paths = [];
+      try { paths = JSON.parse(r || '[]'); } catch (e) { }
+      paths = paths.slice(0, 3 - state.backgrounds.length);
+      if (!paths.length) return;
+      var added = paths.map(function (p) { return { path: p }; });
+      state.backgrounds = state.backgrounds.concat(added);
+      renderBgs();
+      status('Analyzing backgrounds...');
+      var vec = added.filter(function (b) { return !isRaster(b.path); }).map(function (b) { return b.path; });
+      analyzeVectors(vec).then(function (map) {
+        return Promise.all(added.map(function (b) {
+          if (!isRaster(b.path)) { b.thumb = (map[b.path] || {}).thumb || ''; return null; }
+          return analyzeImage(b.path, 'avg').then(function (x) { b.rgb = x.rgb; });
+        }));
+      }).then(function () { save(); renderBgs(); status('Backgrounds added.', 'ok'); });
     });
   });
-  renderLogo('logoPath');
-  renderLogo('logoRevPath');
+
+  renderLogos();
+  renderBgs();
+  analyzeLogos();
 
   // ---------------------------------------------------------------- colors
   function normHex(v) {
@@ -594,7 +877,7 @@
     var colors = state.colors.filter(function (c) { return normHex(c.hex); });
     var problems = [];
     if (!state.name.trim()) problems.push('brand name');
-    if (!state.logoPath) problems.push('logo');
+    if (!state.logos.length) problems.push('logo');
     if (!colors.length) problems.push('at least one color');
     if (!state.hPs) problems.push('headline font');
     if (!state.bPs) problems.push('body font');
@@ -607,7 +890,14 @@
 
     var cfg = {
       name: state.name.trim(), tagline: (state.tagline || '').trim(),
-      logoPath: state.logoPath, logoRevPath: state.logoRevPath || '',
+      logos: (function () {
+        var pi = primaryIndex();
+        return state.logos.map(function (l, i) {
+          return { path: l.path, shape: eff(l, 'shape'), color: eff(l, 'color'), content: eff(l, 'content'), primary: i === pi,
+            colors: isRaster(l.path) && l.a && l.a.colors ? l.a.colors : null };
+        });
+      })(),
+      backgrounds: state.backgrounds.map(function (b) { return { path: b.path, rgb: b.rgb || null }; }),
       colorsText: colors.map(function (c, i) {
         return (c.name.trim() || ('Color ' + (i + 1))).replace(/[\r\n]/g, ' ') + ', ' + c.hex;
       }).join('\r'),

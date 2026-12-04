@@ -4,20 +4,16 @@
 <label for="tagline">Tagline (optional)</label>
 <input type="text" id="tagline" placeholder="Short line under the name">
 
-<h2>Logo</h2>
-<label>Primary logo</label>
-<div class="logo" id="logo">
-  <div class="thumb"><span>none</span></div>
-  <div class="name empty">SVG, AI, PDF, EPS or PNG</div>
-  <button data-pick="logoPath">Choose</button>
-</div>
-<label>Reverse logo (optional, for dark backgrounds)</label>
-<div class="logo" id="logoRev">
-  <div class="thumb dark"><span>auto</span></div>
-  <div class="name empty">Vector logos are auto-whitened</div>
-  <button data-pick="logoRevPath">Choose</button>
-  <button class="icon" data-clear="logoRevPath" title="Clear">&#x2715;</button>
-</div>
+<h2>Logos</h2>
+<div id="logos" class="lgrid"></div>
+<div id="logosEmpty" class="hint">Add every version you have: full color, one color, white, wide, tall, with and without words.</div>
+<div class="row" style="margin-top:6px"><button id="addLogos">+ Add logo files</button></div>
+<div class="hint">Tags are guesses. Click a tag to correct it. &#x2605; marks the primary logo.</div>
+
+<h2>Backgrounds</h2>
+<div id="bgs"></div>
+<button id="addBg">+ Add background</button>
+<div class="hint">Up to 3 textures or images. The first one is used on the cover when the logo reads on it.</div>
 
 <h2>Colors</h2>
 <div id="colors"></div>

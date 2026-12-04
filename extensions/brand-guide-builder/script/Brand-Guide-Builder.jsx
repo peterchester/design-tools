@@ -153,7 +153,7 @@
     colA.alignChildren = colB.alignChildren = 'left';
     var checks = {};
     for (var s = 0; s < SECTIONS.length; s++) {
-      var cb = (s < 6 ? colA : colB).add('checkbox', undefined, SECTIONS[s].title);
+      var cb = (s < Math.ceil(SECTIONS.length / 2) ? colA : colB).add('checkbox', undefined, SECTIONS[s].title);
       cb.value = prefs.sections.hasOwnProperty(SECTIONS[s].id) ? prefs.sections[SECTIONS[s].id] : true;
       checks[SECTIONS[s].id] = cb;
     }

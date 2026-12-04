@@ -269,10 +269,14 @@ var BGB = (function () {
     { id: 'contents', title: 'Contents', toc: false, build: buildContents },
     { id: 'about', title: 'About the Brand', build: buildAbout },
     { id: 'logo', title: 'Primary Logo', build: buildLogo },
+    { id: 'variations', title: 'Logo Variations', build: buildVariations,
+      need: function (c) { return c.shapeSet.length > 1 || c.colorSet.length > 1; } },
+    { id: 'mark', title: 'Logo Mark', build: buildMark, need: function (c) { return !!c.markPair; } },
     { id: 'clear', title: 'Clear Space and Minimum Size', build: buildClear },
     { id: 'misuse', title: 'Logo Misuse', build: buildMisuse },
     { id: 'palette', title: 'Color Palette', build: buildPalette },
     { id: 'tints', title: 'Color Tints', build: buildTints },
+    { id: 'backgrounds', title: 'Backgrounds', build: buildBackgrounds, need: function (c) { return c.bgs.length > 0; } },
     { id: 'typeH', title: 'Headline Typeface', build: function (c, s) { buildTypeface(c, s, 'h'); } },
     { id: 'typeB', title: 'Body Typeface', build: function (c, s) { buildTypeface(c, s, 'b'); } },
     { id: 'hierarchy', title: 'Type Hierarchy', build: buildHierarchy },
@@ -373,13 +377,35 @@ var BGB = (function () {
   }
 
   var READS_WELL = 0.6;
+  // Lower bar for display panels: an outline or shadow covering 5% of the
+  // logo is enough to define it (Oz's shadow is ~11%). All-light artwork
+  // (Percy: yellow and white) scores 0 and gets a dark panel.
+  var LEGIBLE = 0.05;
+  var LIGHT_PANEL = [242, 242, 242];
+
+  // Background for a panel that shows a logo as-is: light gray when the logo
+  // can be read on it, otherwise the brand's dark color.
+  function tileBg(ctx, pair) {
+    pair = pair || ctx.primary;
+    var n = logoScore(pair.prof, LIGHT_PANEL);
+    if (n < 0 || n >= LEGIBLE) return { fill: ctx.panelC, rgb: LIGHT_PANEL, dark: false, text: ctx.mutedC };
+    return { fill: ctx.inkC, rgb: ctx.inkRgb, dark: true, text: ctx.paperC };
+  }
+
 
   // Which logo version to use on a background: { rev, score }
-  function logoFor(ctx, bgRgb) {
-    var n = logoScore(ctx.logoProfile, bgRgb);
-    var r = ctx.logoRev ? logoScore(ctx.revProfile, bgRgb) : -2;
-    if (n < 0 && r < 0) return { rev: luminance(bgRgb) < 0.55 && !!ctx.logoRev, score: -1 }; // raster: old rule
-    if (n >= READS_WELL && n >= r) return { rev: false, score: n };
+  // pair: { logo, rev, prof, revProf } (defaults to the primary logo)
+  function logoFor(ctx, bgRgb, pair) {
+    pair = pair || ctx.primary;
+    var n = logoScore(pair.prof, bgRgb);
+    var r = pair.rev ? logoScore(pair.revProf, bgRgb) : -2;
+    if (n < 0) {
+      // Unknown full-color score: use white only on dark backgrounds where it reads
+      var dark = luminance(bgRgb) < 0.55;
+      return { rev: !!pair.rev && dark && (r < 0 || r >= READS_WELL), score: r >= 0 && dark ? r : -1 };
+    }
+    // Prefer the full-color logo whenever it reads; white only as a fallback
+    if (n >= READS_WELL) return { rev: false, score: n };
     if (r >= READS_WELL) return { rev: true, score: r };
     return n >= r ? { rev: false, score: n } : { rev: true, score: r };
   }
@@ -404,9 +430,35 @@ var BGB = (function () {
     return { color: best.color, rev: best.rev, note: '' };
   }
 
-  function placeLogo(ctx, onDark) {
-    var src = (onDark && ctx.logoRev) ? ctx.logoRev : ctx.logo;
+  function placeLogo(ctx, onDark, pair) {
+    pair = pair || ctx.primary;
+    var src = (onDark && pair.rev) ? pair.rev : pair.logo;
     return src.duplicate(ctx.layer, ElementPlacement.PLACEATBEGINNING);
+  }
+
+  // Place an imported background item to cover a box, clipped to it.
+  function placeCover(ctx, src, x, y, w, h) {
+    var g = ctx.layer.groupItems.add();
+    var it = src.duplicate(g, ElementPlacement.PLACEATEND);
+    var s = Math.max(w / it.width, h / it.height) * 100;
+    it.resize(s, s, true, true, true, true, s);
+    it.left = x + (w - it.width) / 2;
+    it.top = y - (h - it.height) / 2;
+    g.pathItems.rectangle(y, x, w, h);   // created on top = clipping path
+    g.clipped = true;
+    return g;
+  }
+
+  // Average color of a background: weighted vector colors, or the panel's
+  // measurement for images.
+  function avgRgb(profile, fallback) {
+    if (!profile) return fallback || null;
+    var t = 0, r = 0, g = 0, b = 0;
+    for (var i = 0; i < profile.length; i++) {
+      var w = profile[i].w; t += w;
+      r += profile[i].rgb[0] * w; g += profile[i].rgb[1] * w; b += profile[i].rgb[2] * w;
+    }
+    return t ? [r / t, g / t, b / t] : (fallback || null);
   }
 
   function chrome(ctx, title) {
@@ -421,10 +473,19 @@ var BGB = (function () {
 
   function buildCover(ctx) {
     var k = ctx.k, L = ctx.L, T = ctx.T, B = ctx.B, R = ctx.R, M = ctx.M;
-    var bd = ctx.backdrop, p = bd.color;
-    rect(ctx.layer, L, T, ctx.W, ctx.H, tint(p.spot, 100));
-    var fg = p.dark ? ctx.paperC : ctx.inkC;
-    fit(placeLogo(ctx, bd.rev), L + M, T - M * 1.2, ctx.W * 0.42, ctx.H * 0.3, 'left');
+    var cp = ctx.coverPair, fg, rev;
+    var bgc = ctx.coverBg;
+    if (bgc) {
+      placeCover(ctx, bgc.item, L, T, ctx.W, ctx.H);
+      fg = luminance(bgc.rgb) < 0.55 ? ctx.paperC : ctx.inkC;
+      rev = logoFor(ctx, bgc.rgb, cp).rev;
+    } else {
+      var bd = ctx.backdrop, p = bd.color;
+      rect(ctx.layer, L, T, ctx.W, ctx.H, tint(p.spot, 100));
+      fg = p.dark ? ctx.paperC : ctx.inkC;
+      rev = logoFor(ctx, p.rgb, cp).rev;
+    }
+    fit(placeLogo(ctx, rev, cp), L + M, T - M * 1.2, ctx.W * 0.42, ctx.H * 0.3, 'left');
     text(ctx.layer, 'Brand Guidelines', L + M, B + M + 70 * k, ctx.fh, 44 * k, fg);
     if (ctx.tagline) text(ctx.layer, ctx.tagline, L + M, B + M + 18 * k, ctx.fb, 13 * k, fg);
     text(ctx.layer, 'Version 1.0  |  ' + ctx.dateStr, R - M, B + M + 14 * k, ctx.fb, 8 * k, fg, { align: 'right' });
@@ -470,9 +531,10 @@ var BGB = (function () {
     chrome(ctx, sec.title);
     var k = ctx.k, g = 18 * k;
     var bw = ctx.cw * 0.6, x = ctx.cx, y = ctx.cy, h = ctx.ch;
-    rect(ctx.layer, x, y, bw, h, ctx.panelC);
-    fit(placeLogo(ctx, logoFor(ctx, [242, 242, 242]).rev), x + bw * 0.18, y - h * 0.2, bw * 0.64, h * 0.6);
-    text(ctx.layer, 'On light backgrounds', x + 14 * k, y - h + 24 * k, ctx.fb, 8 * k, ctx.mutedC);
+    var tb = tileBg(ctx);
+    rect(ctx.layer, x, y, bw, h, tb.fill);
+    fit(placeLogo(ctx, logoFor(ctx, tb.rgb).rev), x + bw * 0.18, y - h * 0.2, bw * 0.64, h * 0.6);
+    text(ctx.layer, tb.dark ? 'Primary logo' : 'On light backgrounds', x + 14 * k, y - h + 24 * k, ctx.fb, 8 * k, tb.text);
 
     var rx = x + bw + g, rw = ctx.cw - bw - g, ph = (h - g) / 2;
     rect(ctx.layer, rx, y, rw, ph, ctx.inkC);
@@ -485,18 +547,118 @@ var BGB = (function () {
     text(ctx.layer, 'On ' + p.name, rx + 14 * k, y2 - ph + 24 * k, ctx.fb, 8 * k, p.dark ? ctx.paperC : ctx.inkC);
   }
 
+  var SHAPE_NOTE = {
+    wide: 'Wide. For headers, banners and other wide spaces.',
+    square: 'Square. The primary logo for most uses.',
+    tall: 'Tall. For narrow, vertical spaces.'
+  };
+
+  function buildVariations(ctx, sec) {
+    chrome(ctx, sec.title);
+    var k = ctx.k, g = 16 * k, list = ctx.shapeSet;
+    var hasColors = ctx.colorSet.length > 1;
+    var topH = hasColors ? ctx.ch * 0.56 : ctx.ch - 30 * k;
+    var n = list.length, tw = (ctx.cw - (n - 1) * g) / n;
+    for (var i = 0; i < n; i++) {
+      var x = ctx.cx + i * (tw + g), y = ctx.cy, e = list[i];
+      var vt = tileBg(ctx, e.pair);
+      rect(ctx.layer, x, y, tw, topH, vt.fill);
+      var pr = logoFor(ctx, vt.rgb, e.pair).rev;
+      fit(placeLogo(ctx, pr, e.pair), x + tw * 0.12, y - topH * 0.15, tw * 0.76, topH * 0.7);
+      para(ctx.layer, SHAPE_NOTE[e.shape], x, y - topH - 8 * k, tw, 26 * k, ctx.fb, 8.5 * k, ctx.inkC, 12 * k);
+    }
+    if (!hasColors) return;
+    var cy2 = ctx.cy - topH - 46 * k, h2 = ctx.cy - topH - 46 * k - ctx.cb - 20 * k;
+    text(ctx.layer, 'COLOR VERSIONS', ctx.cx, cy2 + 16 * k, ctx.fb, 8 * k, ctx.mutedC, { tracking: 150 });
+    var m = ctx.colorSet.length, cw = (ctx.cw - (m - 1) * g) / m;
+    for (var j = 0; j < m; j++) {
+      var cv = ctx.colorSet[j], x2 = ctx.cx + j * (cw + g);
+      var bg = cv.color === 'white' ? ctx.inkC :
+        tileBg(ctx, { prof: cv.prof || null }).fill;
+      rect(ctx.layer, x2, cy2, cw, h2, bg);
+      fit(cv.item.duplicate(ctx.layer, ElementPlacement.PLACEATBEGINNING), x2 + cw * 0.15, cy2 - h2 * 0.18, cw * 0.7, h2 * 0.64);
+      text(ctx.layer, { full: 'Full color', one: 'One color', white: 'White' }[cv.color], x2, cy2 - h2 - 9 * k, ctx.fb, 8.5 * k, ctx.inkC);
+    }
+  }
+
+  function buildMark(ctx, sec) {
+    chrome(ctx, sec.title);
+    var k = ctx.k, g = 18 * k, w = (ctx.cw - g) / 2, h = ctx.ch - 70 * k, y = ctx.cy;
+    var mtb = tileBg(ctx, ctx.markPair);
+    rect(ctx.layer, ctx.cx, y, w, h, mtb.fill);
+    fit(placeLogo(ctx, logoFor(ctx, mtb.rgb, ctx.markPair).rev, ctx.markPair), ctx.cx + w * 0.3, y - h * 0.2, w * 0.4, h * 0.6);
+    text(ctx.layer, 'Mark alone', ctx.cx, y - h - 9 * k, ctx.fh, 12 * k, ctx.inkC);
+    var x2 = ctx.cx + w + g;
+    var ptb = tileBg(ctx);
+    rect(ctx.layer, x2, y, w, h, ptb.fill);
+    fit(placeLogo(ctx, logoFor(ctx, ptb.rgb).rev), x2 + w * 0.15, y - h * 0.2, w * 0.7, h * 0.6);
+    text(ctx.layer, 'Mark with words', x2, y - h - 9 * k, ctx.fh, 12 * k, ctx.inkC);
+    para(ctx.layer, 'Use the mark alone where space is tight or the brand is already established, such as app icons, social avatars and favicons. Everywhere else, use the mark with words.',
+      ctx.cx, y - h - 30 * k, w, 40 * k, ctx.fb, 9 * k, ctx.mutedC, 13 * k);
+    para(ctx.layer, 'Never separate, rearrange or resize the parts of the mark with words.',
+      x2, y - h - 30 * k, w, 40 * k, ctx.fb, 9 * k, ctx.mutedC, 13 * k);
+  }
+
+  function buildBackgrounds(ctx, sec) {
+    chrome(ctx, sec.title);
+    var k = ctx.k, g = 16 * k, list = ctx.bgs, n = list.length;
+    var tw = (ctx.cw - (n - 1) * g) / n, h = ctx.ch - 40 * k;
+    for (var i = 0; i < n; i++) {
+      var b = list[i], x = ctx.cx + i * (tw + g), y = ctx.cy;
+      placeCover(ctx, b.item, x, y, tw, h);
+      var pick = logoFor(ctx, b.rgb);
+      fit(placeLogo(ctx, pick.rev), x + tw * 0.2, y - h * 0.25, tw * 0.6, h * 0.5);
+      text(ctx.layer, b.name, x, y - h - 9 * k, ctx.fh, 11 * k, ctx.inkC);
+      if (pick.score >= 0 && pick.score < READS_WELL) {
+        text(ctx.layer, 'Low contrast: place the logo on a solid panel here', x, y - h - 25 * k, ctx.fb, 8 * k, ctx.redC);
+      }
+    }
+  }
+
+  // Diagonal lines filling a rectangle, clipped to it. Lines sit on a shared
+  // grid (x + y = c) so adjacent rectangles join seamlessly.
+  function hatchRect(parent, x, y, w, h, color, step, lw) {
+    var g = parent.groupItems.add();
+    var c0 = Math.floor((x + y - h) / step) * step;
+    for (var c = c0; c <= x + w + y + step; c += step) {
+      var p = g.pathItems.add();
+      p.setEntirePath([[c - y, y], [c - y + h, y - h]]);
+      p.filled = false;
+      p.stroked = true;
+      p.strokeColor = color;
+      p.strokeWidth = lw;
+    }
+    g.pathItems.rectangle(y, x, w, h);   // on top = clipping path
+    g.clipped = true;
+    return g;
+  }
+
   function buildClear(ctx, sec) {
     chrome(ctx, sec.title);
     var k = ctx.k, pw = ctx.cw * 0.6, x = ctx.cx, y = ctx.cy, h = ctx.ch;
-    rect(ctx.layer, x, y, pw, h, ctx.panelC);
-    var l = fit(placeLogo(ctx, false), x + pw * 0.2, y - h * 0.3, pw * 0.6, h * 0.4);
+    var tb = tileBg(ctx), rv = logoFor(ctx, tb.rgb).rev;
+    rect(ctx.layer, x, y, pw, h, tb.fill);
+    var l = fit(placeLogo(ctx, rv), x + pw * 0.2, y - h * 0.3, pw * 0.6, h * 0.4);
     var X = l.height * ctx.clearPct / 100;
-    var d = rect(ctx.layer, l.left - X, l.top + X, l.width + 2 * X, l.height + 2 * X, null, ctx.accentC, 0.75 * k);
-    d.strokeDashes = [4 * k, 3 * k];
-    var corners = [[l.left - X, l.top + X], [l.left + l.width, l.top + X]];
+
+    // Clear space: diagonal hatching in a band X wide around the logo, white or
+    // black at 50% depending on the panel, with solid edges and X markers.
+    var hc = docColor(tb.dark ? [255, 255, 255] : [0, 0, 0]);
+    var hg = ctx.layer.groupItems.add();
+    var ox = l.left - X, oy = l.top + X, ow = l.width + 2 * X, oh = l.height + 2 * X;
+    var step = Math.max(3 * k, X / 5), lw = 0.6 * k;
+    hatchRect(hg, ox, oy, ow, X, hc, step, lw);                         // top
+    hatchRect(hg, ox, l.top - l.height, ow, X, hc, step, lw);           // bottom
+    hatchRect(hg, ox, l.top, X, l.height, hc, step, lw);                // left
+    hatchRect(hg, l.left + l.width, l.top, X, l.height, hc, step, lw);  // right
+    rect(hg, ox, oy, ow, oh, null, hc, lw);
+    rect(hg, l.left, l.top, l.width, l.height, null, hc, lw);
+    hg.opacity = 50;
+
+    var corners = [[ox, oy], [l.left + l.width, oy]];
     for (var i = 0; i < 2; i++) {
-      rect(ctx.layer, corners[i][0], corners[i][1], X, X, ctx.accentSoftC);
-      var t = text(ctx.layer, 'X', 0, 0, ctx.fb, clamp(X * 0.5, 4, 11 * k), ctx.inkC);
+      rect(ctx.layer, corners[i][0], corners[i][1], X, X, tb.fill, hc, lw);
+      var t = text(ctx.layer, 'X', 0, 0, ctx.fb, clamp(X * 0.45, 4, 11 * k), hc);
       t.left = corners[i][0] + (X - t.width) / 2;
       t.top = corners[i][1] - (X - t.height) / 2;
     }
@@ -509,17 +671,23 @@ var BGB = (function () {
     text(ctx.layer, 'Minimum size', rx, y - 150 * k, ctx.fh, 15 * k, ctx.inkC);
     para(ctx.layer, 'Never reproduce the logo smaller than ' + ctx.minSize + '.',
       rx, y - 178 * k, rw, 60 * k, ctx.fb, 10 * k, ctx.inkC, 15 * k);
-    fit(placeLogo(ctx, false), rx, y - 250 * k, rw * 0.5, 20 * k, 'left');
+    var mini = fit(placeLogo(ctx, rv), rx, y - 250 * k, rw * 0.5, 20 * k, 'left');
+    if (tb.dark) {
+      var pad = 6 * k;
+      var bgr = rect(ctx.layer, mini.left - pad, mini.top + pad, mini.width + 2 * pad, mini.height + 2 * pad, tb.fill);
+      bgr.zOrder(ZOrderMethod.SENDBACKWARD);
+    }
   }
 
   function buildMisuse(ctx, sec) {
     chrome(ctx, sec.title);
     var k = ctx.k, gx = 16 * k, capH = 26 * k;
     var tw = (ctx.cw - 2 * gx) / 3, th = (ctx.ch - 2 * capH - gx) / 2;
+    var mt = tileBg(ctx);
     for (var i = 0; i < 6; i++) {
       var col = i % 3, row = Math.floor(i / 3);
       var x = ctx.cx + col * (tw + gx), y = ctx.cy - row * (th + capH + gx);
-      rect(ctx.layer, x, y, tw, th, ctx.panelC);
+      rect(ctx.layer, x, y, tw, th, mt.fill);
       var bx = x + tw * 0.2, by = y - th * 0.22, bw = tw * 0.6, bh = th * 0.56;
       var label = '', l, s;
       if (i === 0) {
@@ -545,12 +713,12 @@ var BGB = (function () {
       } else if (i === 4) {
         l = fit(placeLogo(ctx, false), x + tw * 0.1, by, tw * 0.42, bh, 'left');
         var sz = clamp(l.height * 0.55, 6, 16 * k);
-        var t = text(ctx.layer, 'Headline', l.left + l.width + 2 * k, 0, ctx.fh, sz, ctx.inkC);
+        var t = text(ctx.layer, 'Headline', l.left + l.width + 2 * k, 0, ctx.fh, sz, mt.dark ? ctx.paperC : ctx.inkC);
         t.top = l.top - (l.height - t.height) / 2;
         label = 'Don\'t crowd the logo';
       } else {
         s = fit(placeLogo(ctx, false), bx, by, bw, bh);
-        if (ctx.isVector) recolor(s, docColor([0, 0, 0]));
+        if (ctx.isVector) recolor(s, docColor(mt.dark ? [255, 255, 255] : [0, 0, 0]));
         s.opacity = 30;
         s.translate(5 * k, -5 * k);
         fit(placeLogo(ctx, false), bx, by, bw, bh);
@@ -681,36 +849,43 @@ var BGB = (function () {
   // ------------------------------------------------------------------
   // Build
   // ------------------------------------------------------------------
+  // Colors the panel measured for image logos: [[r,g,b,weight], ...] -> profile
+  function cfgProfile(e) {
+    if (!e || !e.colors || !e.colors.length) return null;
+    var out = [];
+    for (var i = 0; i < e.colors.length; i++) {
+      var c = e.colors[i];
+      out.push({ rgb: [c[0], c[1], c[2]], w: c[3] });
+    }
+    return out;
+  }
+
+  // Old configs (one logo + reverse) become a logo set.
+  function normLogos(cfg) {
+    if (cfg.logos && cfg.logos.length) return cfg.logos;
+    var out = [];
+    if (cfg.logoPath) out.push({ path: cfg.logoPath, shape: 'square', color: 'full', content: 'lockup', primary: true });
+    if (cfg.logoRevPath) out.push({ path: cfg.logoRevPath, shape: 'square', color: 'white', content: 'lockup' });
+    return out;
+  }
+
+  function baseName(p) {
+    return String(p).replace(/^.*[\\\/]/, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+  }
+
   function build(cfg, fontCache) {
     var colors = parseColors(cfg.colorsText);
     if (!colors.length) throw new Error('Add at least one color as "Name, #HEX".');
-    if (!cfg.logoPath) throw new Error('Choose a logo file.');
-
-    var selected = [];
+    var logos = normLogos(cfg);
+    if (!logos.length) throw new Error('Add at least one logo file.');
+    var i, j;
     var email = trim(cfg.email || '');
-    for (var i = 0; i < SECTIONS.length; i++) {
-      var sc = SECTIONS[i];
-      if (!cfg.sections[sc.id]) continue;
-      // The closing page is "Contact" with an email, otherwise "Thank You"
-      selected.push({ id: sc.id, toc: sc.toc, build: sc.build,
-        title: sc.id === 'closing' ? (email ? 'Contact' : 'Thank You') : sc.title });
-    }
-    if (!selected.length) throw new Error('Select at least one page.');
 
     var sizes = [[792, 612], [841.89, 595.28], [1920, 1080]];
     var W = sizes[cfg.sizeIdx][0], H = sizes[cfg.sizeIdx][1];
     DOC_CMYK = cfg.modeIdx === 1;
 
     var doc = app.documents.add(DOC_CMYK ? DocumentColorSpace.CMYK : DocumentColorSpace.RGB, W, H);
-
-    // Artboard grid
-    var r0 = doc.artboards[0].artboardRect, cols = 4, gap = 72;
-    for (i = 1; i < selected.length; i++) {
-      var col = i % cols, row = Math.floor(i / cols);
-      var l = r0[0] + col * (W + gap), t = r0[1] - row * (H + gap);
-      doc.artboards.add([l, t, l + W, t - H]);
-    }
-
     var layer = doc.layers[0];
     layer.name = 'Brand Guide';
     var srcLayer = doc.layers.add();
@@ -737,22 +912,87 @@ var BGB = (function () {
     // Fonts
     var fh = getFont(cfg.hPs), fb = getFont(cfg.bPs);
 
-    // Logos
-    var logo = importLogo(srcLayer, cfg.logoPath);
-    var isVector = logo.typename === 'GroupItem';
-    var logoRev = null;
-    if (cfg.logoRevPath) logoRev = importLogo(srcLayer, cfg.logoRevPath);
-    else if (isVector) {
-      logoRev = logo.duplicate(srcLayer, ElementPlacement.PLACEATBEGINNING);
-      recolor(logoRev, docColor([255, 255, 255]));
+    // ---- Logo set ----
+    var cache = {};
+    function itemOf(e) {
+      if (!cache[e.path]) cache[e.path] = importLogo(srcLayer, e.path);
+      return cache[e.path];
+    }
+    function findLogo(test) {
+      for (var q = 0; q < logos.length; q++) if (test(logos[q])) return logos[q];
+      return null;
+    }
+    function whiteFor(e) {
+      return findLogo(function (x) { return x.color === 'white' && x.content === e.content && x.shape === e.shape; }) ||
+        findLogo(function (x) { return x.color === 'white' && x.content === e.content; }) ||
+        findLogo(function (x) { return x.color === 'white' && x.shape === e.shape; }) ||
+        findLogo(function (x) { return x.color === 'white'; });
+    }
+    function pairFor(e) {
+      if (!e) return null;
+      var it = itemOf(e), rv = null;
+      if (e.color !== 'white') {
+        var w = whiteFor(e);
+        if (w) rv = itemOf(w);
+        else if (it.typename === 'GroupItem') {
+          rv = it.duplicate(srcLayer, ElementPlacement.PLACEATBEGINNING);
+          recolor(rv, docColor([255, 255, 255]));
+        }
+      }
+      var wE = e.color !== 'white' ? whiteFor(e) : null;
+      return { logo: it, rev: rv, prof: logoProfile(it) || cfgProfile(e),
+        revProf: rv ? (logoProfile(rv) || (wE ? cfgProfile(wE) : null)) : null, shape: e.shape, entry: e };
+    }
+
+    var primE = findLogo(function (x) { return x.primary; }) ||
+      findLogo(function (x) { return x.content !== 'mark' && x.color === 'full'; }) ||
+      findLogo(function (x) { return x.color !== 'white'; }) || logos[0];
+    var primary = pairFor(primE);
+
+    var shapeSet = [], shapes = ['wide', 'square', 'tall'];
+    for (i = 0; i < shapes.length; i++) {
+      var sh = shapes[i];
+      // Shape variants of the same kind of logo as the primary (marks if the
+      // primary is a mark), preferring the primary's own color version
+      var se = (primE.shape === sh) ? primE :
+        (findLogo(function (x) { return x.content === primE.content && x.shape === sh && x.color === primE.color; }) ||
+         findLogo(function (x) { return x.content === primE.content && x.shape === sh && x.color !== 'white'; }));
+      if (se) shapeSet.push({ shape: sh, pair: se === primE ? primary : pairFor(se) });
+    }
+
+    var colorSet = [{ color: primE.color === 'one' ? 'one' : 'full', item: primary.logo, prof: primary.prof }];
+    var oneE = primE.color === 'one' ? null :
+      findLogo(function (x) { return x.color === 'one' && x.content === primE.content && x.shape === primE.shape; });
+    if (oneE) colorSet.push({ color: 'one', item: itemOf(oneE), prof: logoProfile(itemOf(oneE)) || cfgProfile(oneE) });
+    var whE = whiteFor(primE);
+    if (whE) colorSet.push({ color: 'white', item: itemOf(whE) });
+
+    // The Logo Mark page compares "mark alone" with "mark with words", so it
+    // needs both. A set of marks only has no words version to compare.
+    var hasLockup = !!findLogo(function (x) { return x.content !== 'mark' && x.color !== 'white'; });
+    var markE = !hasLockup ? null :
+      (findLogo(function (x) { return x.content === 'mark' && x.color === 'full'; }) ||
+       findLogo(function (x) { return x.content === 'mark' && x.color !== 'white'; }));
+    var markPair = markE ? pairFor(markE) : null;
+
+    var coverPair = primary;
+    for (i = 0; i < shapeSet.length; i++) if (shapeSet[i].shape === 'wide') coverPair = shapeSet[i].pair;
+
+    // ---- Backgrounds (up to 3) ----
+    var bgs = [], bgList = cfg.backgrounds || [];
+    for (i = 0; i < bgList.length && bgs.length < 3; i++) {
+      var bi = importLogo(srcLayer, bgList[i].path);
+      var rgb = avgRgb(logoProfile(bi), bgList[i].rgb) || [128, 128, 128];
+      bgs.push({ item: bi, rgb: rgb, name: bgList[i].name || baseName(bgList[i].path) });
     }
 
     var now = new Date();
     var ctx = {
       doc: doc, layer: layer, brand: cfg.name, tagline: cfg.tagline, colors: colors,
       fh: fh, fb: fb, hStyles: familyStyles(fontCache, fh.name, 12, cfg.hShow), bStyles: familyStyles(fontCache, fb.name, 12, cfg.bShow),
-      logo: logo, logoRev: logoRev, isVector: isVector,
-      logoProfile: logoProfile(logo), revProfile: logoRev ? logoProfile(logoRev) : null,
+      primary: primary, logo: primary.logo, logoRev: primary.rev, isVector: primary.logo.typename === 'GroupItem',
+      logoProfile: primary.prof, revProfile: primary.revProf,
+      shapeSet: shapeSet, colorSet: colorSet, markPair: markPair, coverPair: coverPair, bgs: bgs,
       inkSpot: inkSpot, inkRgb: inkRgb,
       clearPct: parseFloat(cfg.clearPct) || 25, minSize: cfg.minSize || 'the agreed minimum size',
       inkC: tint(inkSpot, 100), mutedC: tint(inkSpot, 60), ruleC: tint(inkSpot, 18), panelC: tint(inkSpot, 5),
@@ -763,6 +1003,35 @@ var BGB = (function () {
       toc: []
     };
     ctx.backdrop = brandBackdrop(ctx);
+
+    var notes = [];
+    if (bgs.length) {
+      var cs = logoFor(ctx, bgs[0].rgb, coverPair).score;
+      if (cs < 0 || cs >= READS_WELL) ctx.coverBg = bgs[0];
+      else notes.push('Cover uses a solid color: the logo lacks contrast on ' + bgs[0].name + '.');
+    }
+    if (!ctx.coverBg && ctx.backdrop.note) {
+      notes.push('Used ' + ctx.backdrop.color.name + ' behind the logo (' + ctx.backdrop.note + ').');
+    }
+
+    // ---- Pages: only those selected and that have something to show ----
+    var selected = [];
+    for (i = 0; i < SECTIONS.length; i++) {
+      var sc = SECTIONS[i];
+      if (cfg.sections.hasOwnProperty(sc.id) && !cfg.sections[sc.id]) continue;
+      if (sc.need && !sc.need(ctx)) continue;
+      // The closing page is "Contact" with an email, otherwise "Thank You"
+      selected.push({ id: sc.id, toc: sc.toc, build: sc.build,
+        title: sc.id === 'closing' ? (email ? 'Contact' : 'Thank You') : sc.title });
+    }
+    if (!selected.length) throw new Error('Select at least one page.');
+
+    var r0 = doc.artboards[0].artboardRect, cols = 4, gap = 72;
+    for (i = 1; i < selected.length; i++) {
+      var col = i % cols, row = Math.floor(i / cols);
+      var l = r0[0] + col * (W + gap), t = r0[1] - row * (H + gap);
+      doc.artboards.add([l, t, l + W, t - H]);
+    }
 
     for (i = 0; i < selected.length; i++) {
       if (selected[i].toc !== false) ctx.toc.push({ num: i + 1, title: selected[i].title });
@@ -785,13 +1054,72 @@ var BGB = (function () {
     }
 
     srcLayer.remove();
-    var note = ctx.backdrop.note ? 'Used ' + ctx.backdrop.color.name + ' behind the logo (' + ctx.backdrop.note + ').' : '';
     try { doc.selection = null; } catch (e5) { }
     try { doc.artboards.setActiveArtboardIndex(0); } catch (e3) { }
     try { app.executeMenuCommand('fitall'); } catch (e4) { }
-    return note;
+    return notes.join(' ');
   }
 
+  // ------------------------------------------------------------------
+  // File analysis for the panel's logo grid (vector files only; the panel
+  // measures images itself). Returns one record per path.
+  // ------------------------------------------------------------------
+  function countParts(it) {
+    var n = { paths: 0, texts: 0 };
+    function walk(x) {
+      var t = x.typename, i;
+      if (t === 'GroupItem') { for (i = 0; i < x.pageItems.length; i++) walk(x.pageItems[i]); }
+      else if (t === 'CompoundPathItem') n.paths++;
+      else if (t === 'PathItem') { if (!x.clipping) n.paths++; }
+      else if (t === 'TextFrame') n.texts++;
+    }
+    walk(it);
+    return n;
+  }
+
+  function analyze(paths) {
+    var out = [], oldCS = app.coordinateSystem, tmp = null;
+    var folder = new Folder(Folder.temp + '/bgb-thumbs');
+    if (!folder.exists) folder.create();
+    try {
+      app.coordinateSystem = CoordinateSystem.DOCUMENTCOORDINATESYSTEM;
+      tmp = app.documents.add(DocumentColorSpace.RGB, 500, 500);
+      for (var i = 0; i < paths.length; i++) {
+        var p = paths[i], rec = '{"path":' + jsonStr(p);
+        try {
+          var it = importLogo(tmp.layers[0], p);
+          var b = it.visibleBounds, w = b[2] - b[0], h = b[1] - b[3];
+          var prof = logoProfile(it) || [], parts = countParts(it), cols = [];
+          for (var j = 0; j < prof.length && j < 24; j++) {
+            cols.push('[' + Math.round(prof[j].rgb[0]) + ',' + Math.round(prof[j].rgb[1]) + ',' +
+              Math.round(prof[j].rgb[2]) + ',' + Math.round(prof[j].w) + ']');
+          }
+          var thumb = '';
+          try {
+            tmp.artboards[0].artboardRect = [b[0], b[1], b[2], b[3]];
+            var opt = new ExportOptionsPNG24();
+            opt.artBoardClipping = true;
+            opt.transparency = true;
+            var sc = clamp(320 / Math.max(w, h) * 100, 5, 800);
+            opt.horizontalScale = sc; opt.verticalScale = sc;
+            var tf = new File(folder.fsName + '/t' + (new Date().getTime()) + '_' + i + '.png');
+            tmp.exportFile(tf, ExportType.PNG24, opt);
+            thumb = tf.fsName;
+          } catch (ex) { }
+          rec += ',"ok":true,"w":' + w + ',"h":' + h + ',"paths":' + parts.paths + ',"texts":' + parts.texts +
+            ',"vector":' + (it.typename === 'GroupItem') + ',"colors":[' + cols.join(',') + '],"thumb":' + jsonStr(thumb) + '}';
+          it.remove();
+        } catch (e) {
+          rec += ',"ok":false,"err":' + jsonStr(e.message) + '}';
+        }
+        out.push(rec);
+      }
+    } finally {
+      if (tmp) { try { tmp.close(SaveOptions.DONOTSAVECHANGES); } catch (e2) { } }
+      app.coordinateSystem = oldCS;
+    }
+    return '[' + out.join(',') + ']';
+  }
 
   // ------------------------------------------------------------------
   // Public API
@@ -836,7 +1164,7 @@ var BGB = (function () {
   }
 
   return {
-    run: run, fonts: fonts, fontsJSON: fontsJSON,
+    run: run, fonts: fonts, fontsJSON: fontsJSON, analyze: analyze,
     loadPrefs: loadPrefs, savePrefs: savePrefs, SECTIONS: SECTIONS
   };
 })();
@@ -846,6 +1174,19 @@ var BGB = (function () {
 // ------------------------------------------------------------------
 function bgb_getFonts() {
   try { return BGB.fontsJSON(); } catch (e) { return 'ERROR:' + e.message; }
+}
+
+function bgb_chooseFiles(prompt) {
+  var fs = File.openDialog(prompt || 'Choose files', undefined, true);
+  if (!fs) return '[]';
+  if (!(fs instanceof Array)) fs = [fs];
+  var out = [];
+  for (var i = 0; i < fs.length; i++) out.push('"' + fs[i].fsName.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"');
+  return '[' + out.join(',') + ']';
+}
+
+function bgb_analyze(json) {
+  try { return BGB.analyze(eval('(' + json + ')')); } catch (e) { return 'ERROR:' + e.message; }
 }
 
 function bgb_chooseFile(prompt) {
