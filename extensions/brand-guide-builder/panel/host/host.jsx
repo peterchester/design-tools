@@ -547,37 +547,72 @@ var BGB = (function () {
     text(ctx.layer, 'On ' + p.name, rx + 14 * k, y2 - ph + 24 * k, ctx.fb, 8 * k, p.dark ? ctx.paperC : ctx.inkC);
   }
 
+
+  // Box proportions for a logo: its own aspect ratio plus padding, clamped.
+  function boxRatio(item) {
+    var r = item.width / item.height;
+    return clamp((r + 0.4) / 1.4, 0.5, 3.2);
+  }
+
+  // One row of boxes sharing a height that fits both the width and maxH.
+  function rowHeight(ratios, avail, maxH, g) {
+    var sum = 0;
+    for (var i = 0; i < ratios.length; i++) sum += ratios[i];
+    return Math.min(maxH, (avail - g * (ratios.length - 1)) / sum);
+  }
+
+  function logoTile(ctx, item, prof, rev, x, y, w, h, darkOverride) {
+    var tb = darkOverride ? { fill: ctx.inkC } : tileBg(ctx, { prof: prof });
+    rect(ctx.layer, x, y, w, h, tb.fill);
+    var m = Math.min(w, h) * 0.16;
+    fit(item.duplicate(ctx.layer, ElementPlacement.PLACEATBEGINNING), x + m, y - m, w - 2 * m, h - 2 * m);
+  }
+
   var SHAPE_NOTE = {
+    primary: 'Primary logo. Use it whenever it fits.',
     wide: 'Wide. For headers, banners and other wide spaces.',
-    square: 'Square. The primary logo for most uses.',
+    square: 'Square. For compact spaces such as social avatars.',
     tall: 'Tall. For narrow, vertical spaces.'
   };
 
   function buildVariations(ctx, sec) {
     chrome(ctx, sec.title);
-    var k = ctx.k, g = 16 * k, list = ctx.shapeSet;
-    var hasColors = ctx.colorSet.length > 1;
-    var topH = hasColors ? ctx.ch * 0.56 : ctx.ch - 30 * k;
-    var n = list.length, tw = (ctx.cw - (n - 1) * g) / n;
-    for (var i = 0; i < n; i++) {
-      var x = ctx.cx + i * (tw + g), y = ctx.cy, e = list[i];
-      var vt = tileBg(ctx, e.pair);
-      rect(ctx.layer, x, y, tw, topH, vt.fill);
-      var pr = logoFor(ctx, vt.rgb, e.pair).rev;
-      fit(placeLogo(ctx, pr, e.pair), x + tw * 0.12, y - topH * 0.15, tw * 0.76, topH * 0.7);
-      para(ctx.layer, SHAPE_NOTE[e.shape], x, y - topH - 8 * k, tw, 26 * k, ctx.fb, 8.5 * k, ctx.inkC, 12 * k);
+    var k = ctx.k, g = 16 * k, capH = 30 * k, i;
+
+    // Primary first, then the other shapes (wide, square, tall)
+    var list = [];
+    for (i = 0; i < ctx.shapeSet.length; i++) if (ctx.shapeSet[i].pair === ctx.primary) list.push(ctx.shapeSet[i]);
+    for (i = 0; i < ctx.shapeSet.length; i++) if (ctx.shapeSet[i].pair !== ctx.primary) list.push(ctx.shapeSet[i]);
+
+    // Color versions other than the primary's own (already shown above)
+    var colors = ctx.colorSet.slice(1);
+    var topMax = colors.length ? ctx.ch * 0.55 - capH : ctx.ch - capH;
+
+    var ratios = [];
+    for (i = 0; i < list.length; i++) ratios.push(boxRatio(list[i].pair.logo));
+    var h = rowHeight(ratios, ctx.cw, topMax, g), x = ctx.cx;
+    for (i = 0; i < list.length; i++) {
+      var e = list[i], w = ratios[i] * h;
+      var tb = tileBg(ctx, e.pair);
+      rect(ctx.layer, x, ctx.cy, w, h, tb.fill);
+      var m = Math.min(w, h) * 0.16;
+      fit(placeLogo(ctx, logoFor(ctx, tb.rgb, e.pair).rev, e.pair), x + m, ctx.cy - m, w - 2 * m, h - 2 * m);
+      para(ctx.layer, SHAPE_NOTE[e.pair === ctx.primary ? 'primary' : e.shape], x, ctx.cy - h - 8 * k,
+        Math.max(w, 110 * k), 26 * k, ctx.fb, 8.5 * k, ctx.inkC, 12 * k);
+      x += w + g;
     }
-    if (!hasColors) return;
-    var cy2 = ctx.cy - topH - 46 * k, h2 = ctx.cy - topH - 46 * k - ctx.cb - 20 * k;
+    if (!colors.length) return;
+
+    var cy2 = ctx.cy - h - capH - 30 * k;
     text(ctx.layer, 'COLOR VERSIONS', ctx.cx, cy2 + 16 * k, ctx.fb, 8 * k, ctx.mutedC, { tracking: 150 });
-    var m = ctx.colorSet.length, cw = (ctx.cw - (m - 1) * g) / m;
-    for (var j = 0; j < m; j++) {
-      var cv = ctx.colorSet[j], x2 = ctx.cx + j * (cw + g);
-      var bg = cv.color === 'white' ? ctx.inkC :
-        tileBg(ctx, { prof: cv.prof || null }).fill;
-      rect(ctx.layer, x2, cy2, cw, h2, bg);
-      fit(cv.item.duplicate(ctx.layer, ElementPlacement.PLACEATBEGINNING), x2 + cw * 0.15, cy2 - h2 * 0.18, cw * 0.7, h2 * 0.64);
+    var cr = boxRatio(ctx.primary.logo), cratios = [];
+    for (i = 0; i < colors.length; i++) cratios.push(cr);
+    var h2 = rowHeight(cratios, ctx.cw, cy2 - ctx.cb - 24 * k, g), x2 = ctx.cx;
+    for (i = 0; i < colors.length; i++) {
+      var cv = colors[i], w2 = cr * h2;
+      logoTile(ctx, cv.item, cv.prof || null, false, x2, cy2, w2, h2, cv.color === 'white');
       text(ctx.layer, { full: 'Full color', one: 'One color', white: 'White' }[cv.color], x2, cy2 - h2 - 9 * k, ctx.fb, 8.5 * k, ctx.inkC);
+      x2 += w2 + g;
     }
   }
 
