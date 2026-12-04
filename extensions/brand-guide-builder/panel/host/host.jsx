@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '9';
+var BGB_BUILD = '10';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -912,7 +912,7 @@ var BGB = (function () {
   function buildClosing(ctx) {
     var k = ctx.k, L = ctx.L, T = ctx.T, W = ctx.W, H = ctx.H, B = ctx.B, M = ctx.M, cxm = L + W / 2;
     rect(ctx.layer, L, T, W, H, ctx.inkC, null, 0, 0);
-    fit(placeLogo(ctx, logoFor(ctx, ctx.inkRgb).rev), L + W * 0.35, T - H * 0.2, W * 0.3, H * 0.22);
+    fit(placeLogo(ctx, logoFor(ctx, ctx.inkRgb).rev), L + W * 0.3125, T - H * 0.1725, W * 0.375, H * 0.275);
     if (ctx.email) {
       text(ctx.layer, 'Questions about the brand?', cxm, T - H * 0.56, ctx.fh, 26 * k, ctx.paperC, { align: 'center' });
       var t = text(ctx.layer, ctx.email, cxm, T - H * 0.56 - 46 * k, ctx.fb, 12 * k, ctx.paperC, { align: 'center' });
