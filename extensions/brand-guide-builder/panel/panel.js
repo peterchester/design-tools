@@ -931,6 +931,10 @@
       x.send();
     });
   }
+  var justReloaded = null;
+  try { justReloaded = sessionStorage.getItem('bgb.reloaded'); sessionStorage.removeItem('bgb.reloaded'); } catch (e) { }
+  if (justReloaded) status('Reloaded the panel and engine (build ' + justReloaded + ').', 'ok');
+
   Promise.all([fetchText('CSXS/manifest.xml'), fetchText('build.json'), host('typeof bgb_version == "function" ? bgb_version() : "not loaded"')])
     .then(function (r) {
       var ver = (r[0].match(/ExtensionBundleVersion="([^"]+)"/) || [])[1] || '?';
@@ -949,13 +953,18 @@
   // Reload: re-run the build engine (host.jsx) in Illustrator, then reload the
   // panel UI, so changes show up without restarting Illustrator.
   $('#reload').addEventListener('click', function () {
-    var p = '';
-    try { p = decodeURI(String(cep.getSystemPath('extension') || '')).replace(/^file:\/\//, ''); } catch (e) { }
-    if (!p) { location.reload(); return; }
+    // The panel's folder comes from its own address (file:///.../panel/index.html)
+    var dir = decodeURIComponent(location.pathname).replace(/\/[^\/]*$/, '');
+    if (!cep || !dir) { location.reload(); return; }
     status('Reloading...');
-    host('(function () { try { $.evalFile(' + JSON.stringify(p + '/host/host.jsx') + '); return "OK"; }' +
+    host('(function () { try { $.evalFile(' + JSON.stringify(dir + '/host/host.jsx') + ');' +
+      ' return "OK:" + (typeof bgb_version == "function" ? bgb_version() : "?"); }' +
       ' catch (e) { return "ERROR:" + e.message + " (line " + e.line + ")"; } })()').then(function (r) {
-      if (r && r.indexOf('ERROR:') === 0) { status('Engine reload failed: ' + r.slice(6), 'err'); return; }
+      if (!r || r.indexOf('OK:') !== 0) {
+        status('Engine reload failed: ' + (r ? r.replace(/^ERROR:/, '') : 'no response from Illustrator'), 'err');
+        return;
+      }
+      try { sessionStorage.setItem('bgb.reloaded', r.slice(3)); } catch (e) { }
       location.reload();
     });
   });
