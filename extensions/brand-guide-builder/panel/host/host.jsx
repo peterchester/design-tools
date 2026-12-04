@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '4';
+var BGB_BUILD = '5';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -92,8 +92,17 @@ var BGB = (function () {
   // ------------------------------------------------------------------
   // Drawing helpers
   // ------------------------------------------------------------------
-  function rect(layer, x, y, w, h, fill, stroke, sw) {
-    var p = layer.pathItems.rectangle(y, x, w, h);
+  // Corner radius for panels and tiles (10 pt at Letter size; set per page).
+  // Pass r = 0 for square corners (full-bleed backgrounds, measurement marks).
+  var CORNER = 0;
+  function rrPath(items, x, y, w, h, r) {
+    r = (r === undefined || r === null) ? CORNER : r;
+    r = Math.min(r, w / 2, h / 2);
+    return r > 0 ? items.roundedRectangle(y, x, w, h, r, r) : items.rectangle(y, x, w, h);
+  }
+
+  function rect(layer, x, y, w, h, fill, stroke, sw, r) {
+    var p = rrPath(layer.pathItems, x, y, w, h, r);
     if (fill) { p.filled = true; p.fillColor = fill; } else { p.filled = false; }
     if (stroke) { p.stroked = true; p.strokeColor = stroke; p.strokeWidth = sw || 1; } else { p.stroked = false; }
     return p;
@@ -443,14 +452,14 @@ var BGB = (function () {
   }
 
   // Place an imported background item to cover a box, clipped to it.
-  function placeCover(ctx, src, x, y, w, h) {
+  function placeCover(ctx, src, x, y, w, h, r) {
     var g = ctx.layer.groupItems.add();
     var it = src.duplicate(g, ElementPlacement.PLACEATEND);
     var s = Math.max(w / it.width, h / it.height) * 100;
     it.resize(s, s, true, true, true, true, s);
     it.left = x + (w - it.width) / 2;
     it.top = y - (h - it.height) / 2;
-    g.pathItems.rectangle(y, x, w, h);   // created on top = clipping path
+    rrPath(g.pathItems, x, y, w, h, r);   // created on top = clipping path
     g.clipped = true;
     return g;
   }
@@ -482,12 +491,12 @@ var BGB = (function () {
     var cp = ctx.coverPair, fg, rev;
     var bgc = ctx.coverBg;
     if (bgc) {
-      placeCover(ctx, bgc.item, L, T, ctx.W, ctx.H);
+      placeCover(ctx, bgc.item, L, T, ctx.W, ctx.H, 0);
       fg = luminance(bgc.rgb) < 0.55 ? ctx.paperC : ctx.inkC;
       rev = logoFor(ctx, bgc.rgb, cp).rev;
     } else {
       var bd = ctx.backdrop, p = bd.color;
-      rect(ctx.layer, L, T, ctx.W, ctx.H, tint(p.spot, 100));
+      rect(ctx.layer, L, T, ctx.W, ctx.H, tint(p.spot, 100), null, 0, 0);
       fg = p.dark ? ctx.paperC : ctx.inkC;
       rev = logoFor(ctx, p.rgb, cp).rev;
     }
@@ -692,13 +701,13 @@ var BGB = (function () {
     hatchRect(hg, ox, l.top - l.height, ow, X, hc, step, lw);           // bottom
     hatchRect(hg, ox, l.top, X, l.height, hc, step, lw);                // left
     hatchRect(hg, l.left + l.width, l.top, X, l.height, hc, step, lw);  // right
-    rect(hg, ox, oy, ow, oh, null, hc, lw);
-    rect(hg, l.left, l.top, l.width, l.height, null, hc, lw);
+    rect(hg, ox, oy, ow, oh, null, hc, lw, 0);
+    rect(hg, l.left, l.top, l.width, l.height, null, hc, lw, 0);
     hg.opacity = 50;
 
     var corners = [[ox, oy], [l.left + l.width, oy]];
     for (var i = 0; i < 2; i++) {
-      rect(ctx.layer, corners[i][0], corners[i][1], X, X, tb.fill, hc, lw);
+      rect(ctx.layer, corners[i][0], corners[i][1], X, X, tb.fill, hc, lw, 0);
       var t = text(ctx.layer, 'X', 0, 0, ctx.fb, clamp(X * 0.45, 4, 11 * k), hc);
       t.left = corners[i][0] + (X - t.width) / 2;
       t.top = corners[i][1] - (X - t.height) / 2;
@@ -746,9 +755,12 @@ var BGB = (function () {
         else { l.opacity = 35; label = 'Don\'t alter the logo transparency'; }
       } else if (i === 3) {
         var n = 8, sw = tw / n;
+        var sg = ctx.layer.groupItems.add();
         for (var j = 0; j < n; j++) {
-          rect(ctx.layer, x + j * sw, y, sw, th, tint(ctx.colors[j % ctx.colors.length].spot, j % 2 ? 100 : 55));
+          rect(sg, x + j * sw, y, sw, th, tint(ctx.colors[j % ctx.colors.length].spot, j % 2 ? 100 : 55), null, 0, 0);
         }
+        rrPath(sg.pathItems, x, y, tw, th);
+        sg.clipped = true;
         fit(placeLogo(ctx, false), bx, by, bw, bh);
         label = 'Don\'t place on busy backgrounds';
       } else if (i === 4) {
@@ -859,7 +871,7 @@ var BGB = (function () {
 
   function buildClosing(ctx) {
     var k = ctx.k, L = ctx.L, T = ctx.T, W = ctx.W, H = ctx.H, B = ctx.B, M = ctx.M, cxm = L + W / 2;
-    rect(ctx.layer, L, T, W, H, ctx.inkC);
+    rect(ctx.layer, L, T, W, H, ctx.inkC, null, 0, 0);
     fit(placeLogo(ctx, logoFor(ctx, ctx.inkRgb).rev), L + W * 0.35, T - H * 0.2, W * 0.3, H * 0.22);
     if (ctx.email) {
       text(ctx.layer, 'Questions about the brand?', cxm, T - H * 0.56, ctx.fh, 26 * k, ctx.paperC, { align: 'center' });
@@ -1085,6 +1097,7 @@ var BGB = (function () {
       ctx.W = ctx.R - ctx.L; ctx.H = ctx.T - ctx.B;
       ctx.k = ctx.H / 612;
       ctx.M = 44 * ctx.k;
+      CORNER = 10 * ctx.k;
       ctx.cx = ctx.L + ctx.M;
       ctx.cw = ctx.W - 2 * ctx.M;
       ctx.cy = ctx.T - 115 * ctx.k;
