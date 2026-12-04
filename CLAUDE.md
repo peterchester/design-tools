@@ -25,7 +25,7 @@ scripts/dev-link.sh       symlinks an extension's panel into Illustrator's CEP e
 
 1. Set the version in `panel/CSXS/manifest.xml` (both `ExtensionBundleVersion` and the Extension `Version`).
 2. Move the changelog's in-progress entry under `## X.Y.Z (date)`.
-3. Commit, then push tag `<name>-vX.Y.Z`. The workflow checks the tag matches the manifest, builds the zip and publishes the release.
+3. Commit, then push tag `<name>-vX.Y.Z`. The workflow checks the tag matches the manifest, builds the zip and publishes the release. Claude's cloud session can push branches but not tags (blocked by its network policy), so Peter pushes release tags from his Mac: `git tag <name>-vX.Y.Z <commit> && git push origin <name>-vX.Y.Z`.
 4. Bump the manifest to the next version for ongoing work.
 
 ## How Claude works on this repo
