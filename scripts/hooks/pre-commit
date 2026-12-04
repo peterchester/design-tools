@@ -1,0 +1,14 @@
+#!/bin/bash
+# Bumps panel/build.json for every extension with staged changes, so each
+# commit gets a new build number (shown in the panel footer).
+# Enable once per clone:  git config core.hooksPath scripts/hooks
+for dir in extensions/*/; do
+  ext="${dir%/}"
+  f="$ext/panel/build.json"
+  [ -f "$f" ] || continue
+  if git diff --cached --name-only -- "$ext" | grep -v '/panel/build.json$' | grep -q .; then
+    n="$(sed -n 's/.*"build": *\([0-9][0-9]*\).*/\1/p' "$f")"
+    printf '{ "build": %d }\n' "$(( ${n:-0} + 1 ))" > "$f"
+    git add "$f"
+  fi
+done

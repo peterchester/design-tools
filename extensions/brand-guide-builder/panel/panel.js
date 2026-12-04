@@ -920,6 +920,32 @@
     });
   });
 
+  // Version and build in the footer. The engine reports the build it was
+  // loaded from; a mismatch means Illustrator is running an older engine.
+  function fetchText(url) {
+    return new Promise(function (resolve) {
+      var x = new XMLHttpRequest();
+      x.open('GET', url + '?v=' + Date.now(), true);
+      x.onload = function () { resolve(x.responseText || ''); };
+      x.onerror = function () { resolve(''); };
+      x.send();
+    });
+  }
+  Promise.all([fetchText('CSXS/manifest.xml'), fetchText('build.json'), host('typeof bgb_version == "function" ? bgb_version() : "?"')])
+    .then(function (r) {
+      var ver = (r[0].match(/ExtensionBundleVersion="([^"]+)"/) || [])[1] || '?';
+      var ui = (r[1].match(/"build"\s*:\s*(\d+)/) || [])[1] || '?';
+      var engine = r[2] || '?';
+      var el = $('#ver');
+      el.textContent = 'v' + ver + ' \u00b7 build ' + ui;
+      el.title = 'Panel build ' + ui + ', engine build ' + engine;
+      if (cep && engine !== ui) {
+        el.textContent += ' (engine ' + engine + ')';
+        el.style.color = 'var(--err)';
+        status('The build engine is older than the panel. Click \u21bb, or restart Illustrator if that does not help.', 'err');
+      }
+    });
+
   // Reload: re-run the build engine (host.jsx) in Illustrator, then reload the
   // panel UI, so changes show up without restarting Illustrator.
   $('#reload').addEventListener('click', function () {

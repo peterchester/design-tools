@@ -21,6 +21,11 @@ scripts/dev-link.sh       symlinks an extension's panel into Illustrator's CEP e
 - No artwork owned by others (show logos, textures, client files) goes in the repo. Test inputs live in gitignored `tests/` folders.
 - Add to `shared/` only when a second extension actually needs something.
 
+## Build numbers
+
+- Each extension has `panel/build.json` (`{ "build": N }`). The pre-commit hook in `scripts/hooks/` bumps it on every commit that touches that extension. Enable once per clone: `git config core.hooksPath scripts/hooks`.
+- The panel footer shows `v<version> · build N`. The engine records the build it was loaded from (`bgb_version()`); if it differs from the panel's, the footer turns red: the engine is stale (click reload, or restart Illustrator).
+
 ## Releasing
 
 1. Set the version in `panel/CSXS/manifest.xml` (both `ExtensionBundleVersion` and the Extension `Version`).

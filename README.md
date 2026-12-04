@@ -24,6 +24,7 @@ extensions/<name>/      One folder per extension: panel/ (CEP), script/ (standal
 shared/installer/       Install/Uninstall templates used by every extension
 scripts/build.sh        scripts/build.sh <name>  ->  dist/<name>-<version>.zip
 scripts/dev-link.sh     scripts/dev-link.sh <name>  links an extension into Illustrator for live editing
+scripts/hooks/          git config core.hooksPath scripts/hooks  (bumps panel/build.json on each commit)
 ```
 
 Releases: bump the version in `extensions/<name>/panel/CSXS/manifest.xml`, add a `CHANGELOG.md` entry, then push a tag named `<name>-v<version>` (for example `brand-guide-builder-v1.1.0`). GitHub Actions builds the installer and publishes the release.
