@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (in progress)
+## 1.1.0 (December 3, 2026)
 
 - **Small-use logos.** A fourth tag marks logos designed for small sizes (guessed from names like small, mini, favicon, simplified). They are never the primary or a shape variant; the minimum size samples use them, and Logo Variations shows them with a small-use note.
 - **Minimum size samples at real size.** The sizes typed in (px, pt, in, mm, cm; wide or tall) are drawn at that size with an "actual size" caption, scaled down and labeled when they don't fit.
