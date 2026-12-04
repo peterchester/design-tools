@@ -2,6 +2,7 @@
 
 ## 1.1.0 (in progress)
 
+- **Reload button** (bottom right of the panel) reloads the build engine and the panel without restarting Illustrator.
 - **Clear space hatching.** The clear space zone is a diagonal hatch, white or black at 50% depending on the panel, with solid edges and X markers.
 - **Logo set.** Add any number of logo files at once. Each is tagged by shape (wide/square/tall), color (full/one color/white) and content (mark + words / mark alone). Tags are guessed from size, colors, shape count and file name; click a tag to correct it. Primary = most square, most colorful logo with words (star to override).
 - White versions are matched to each logo by shape and content; vectors without one are still auto-whitened.
