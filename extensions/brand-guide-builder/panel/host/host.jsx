@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '13';
+var BGB_BUILD = '14';
 
 function bgb_version() { return String(BGB_BUILD); }
 

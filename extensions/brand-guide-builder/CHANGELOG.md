@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 (in progress)
+
+- Nothing yet.
+
 ## 1.1.0 (December 3, 2026)
 
 - **Small-use logos.** A fourth tag marks logos designed for small sizes (guessed from names like small, mini, favicon, simplified). They are never the primary or a shape variant; the minimum size samples use them, and Logo Variations shows them with a small-use note.
