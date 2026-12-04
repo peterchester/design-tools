@@ -1,0 +1,14 @@
+# Build output (installers are published as GitHub Release assets)
+dist/
+
+# Tests and test content stay local
+tests/
+**/tests/
+
+# CEP remote-debug config (local only)
+.debug
+
+# OS / editor
+.DS_Store
+*.log
+node_modules/

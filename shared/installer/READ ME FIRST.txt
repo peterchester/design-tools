@@ -1,0 +1,29 @@
+__NAME__ __VERSION__ for Adobe Illustrator
+
+
+INSTALL
+
+1. Right-click "Install __NAME__" and choose Open.
+   (macOS blocks a plain double-click the first time because the installer
+   isn't from the App Store. After that, double-clicking works.)
+2. If asked, click Open again to confirm.
+3. Restart Illustrator.
+4. Open the panel: Window > Extensions > __NAME__.
+   Drag its tab next to your other panels to dock it.
+
+
+UPDATE
+
+Run the installer from the new version. It replaces the old one.
+
+
+REMOVE
+
+Right-click "Uninstall __NAME__" and choose Open, then restart Illustrator.
+
+
+REQUIREMENTS
+
+Adobe Illustrator 2021 or newer on a Mac.
+
+More: https://github.com/peterchester/design-tools

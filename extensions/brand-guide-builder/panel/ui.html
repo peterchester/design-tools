@@ -1,0 +1,88 @@
+<h2>Brand</h2>
+<label for="name">Brand name</label>
+<input type="text" id="name" placeholder="Brand name">
+<label for="tagline">Tagline (optional)</label>
+<input type="text" id="tagline" placeholder="Short line under the name">
+
+<h2>Logo</h2>
+<label>Primary logo</label>
+<div class="logo" id="logo">
+  <div class="thumb"><span>none</span></div>
+  <div class="name empty">SVG, AI, PDF, EPS or PNG</div>
+  <button data-pick="logoPath">Choose</button>
+</div>
+<label>Reverse logo (optional, for dark backgrounds)</label>
+<div class="logo" id="logoRev">
+  <div class="thumb dark"><span>auto</span></div>
+  <div class="name empty">Vector logos are auto-whitened</div>
+  <button data-pick="logoRevPath">Choose</button>
+  <button class="icon" data-clear="logoRevPath" title="Clear">&#x2715;</button>
+</div>
+
+<h2>Colors</h2>
+<div id="colors"></div>
+<div class="row">
+  <button id="addColor">+ Add color</button>
+  <button id="addFromSel" title="Add the colors used by the artwork selected in Illustrator">+ Add from selection</button>
+</div>
+<div class="hint">Tip: select artwork in Illustrator, then use the &#x25CE; button on a row or Add from selection.</div>
+
+<h2>Typography</h2>
+<div class="font" id="fontH">
+  <label style="margin-top:0">Headline</label>
+  <div class="row">
+    <input type="text" class="grow fam" placeholder="Loading fonts...">
+    <select class="sty" style="width:110px"></select>
+  </div>
+  <div class="sample">Headlines lead the way</div>
+  <div class="shows-label">Styles to show in the guide</div>
+  <div class="shows"></div>
+  <div class="warn">Font family not found</div>
+</div>
+<div class="font" id="fontB">
+  <label style="margin-top:0">Body</label>
+  <div class="row">
+    <input type="text" class="grow fam" placeholder="Loading fonts...">
+    <select class="sty" style="width:110px"></select>
+  </div>
+  <div class="sample">Body copy carries the message</div>
+  <div class="shows-label">Styles to show in the guide</div>
+  <div class="shows"></div>
+  <div class="warn">Font family not found</div>
+</div>
+
+<h2>Setup</h2>
+<div class="two">
+  <div>
+    <label for="sizeIdx">Page size</label>
+    <select id="sizeIdx">
+      <option value="0">Letter landscape</option>
+      <option value="1">A4 landscape</option>
+      <option value="2">Slide 16:9</option>
+    </select>
+  </div>
+  <div>
+    <label for="modeIdx">Color mode</label>
+    <select id="modeIdx">
+      <option value="0">RGB (screen)</option>
+      <option value="1">CMYK (print)</option>
+    </select>
+  </div>
+</div>
+<label for="clearPct">Clear space (% of logo height)</label>
+<input type="number" id="clearPct" min="5" max="100" step="5">
+<label for="minSize">Minimum logo size</label>
+<input type="text" id="minSize">
+
+<h2>Contact</h2>
+<label for="email">Contact email (optional)</label>
+<input type="text" id="email" placeholder="brand@yourcompany.com">
+<div class="hint">Shown on the last page. Leave blank to end with "Thank You".</div>
+
+<h2>Pages</h2>
+<div class="pages" id="pages"></div>
+
+<footer>
+  <button class="primary" id="build">Build Guide</button>
+  <div id="status"></div>
+</footer>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brand Guide Builder</title>
+<!--
+  Stable loader. CEP caches this file, so it should rarely change.
+  It pulls panel.css, ui.html and panel.js with a timestamp so edits to
+  those files always show up after closing and reopening the panel.
+-->
+<style>html,body{margin:0;background:#323232;color:#8f8f8f;font:12px -apple-system,sans-serif}</style>
+</head>
+<body>
+<div id="boot" style="padding:12px">Loading...</div>
+<script>
+(function () {
+  var v = '?v=' + Date.now();
+  var link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'panel.css' + v;
+  document.head.appendChild(link);
+
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', 'ui.html' + v, true);
+  xhr.onload = function () {
+    document.body.innerHTML = xhr.responseText;
+    var s = document.createElement('script');
+    s.src = 'panel.js' + v;
+    document.body.appendChild(s);
+  };
+  xhr.onerror = function () {
+    document.getElementById('boot').textContent = 'Could not load the panel files.';
+  };
+  xhr.send();
+})();
+</script>
+</body>
+</html>
