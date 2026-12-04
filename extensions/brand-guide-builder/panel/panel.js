@@ -957,9 +957,14 @@
     var dir = decodeURIComponent(location.pathname).replace(/\/[^\/]*$/, '');
     if (!cep || !dir) { location.reload(); return; }
     status('Reloading...');
-    host('(function () { try { $.evalFile(' + JSON.stringify(dir + '/host/host.jsx') + ');' +
-      ' return "OK:" + (typeof bgb_version == "function" ? bgb_version() : "?"); }' +
-      ' catch (e) { return "ERROR:" + e.message + " (line " + e.line + ")"; } })()').then(function (r) {
+    // Read the engine file and run its text at global scope. $.evalFile caches
+    // files per session, so a second reload of the same file would run stale code.
+    var file = JSON.stringify(dir + '/host/host.jsx');
+    host('var __bgbR; try { var __bgbF = new File(' + file + '); __bgbF.encoding = "UTF-8";' +
+      ' if (!__bgbF.open("r")) throw new Error("Cannot open " + __bgbF.fsName);' +
+      ' var __bgbSrc = __bgbF.read(); __bgbF.close(); eval(__bgbSrc);' +
+      ' __bgbR = "OK:" + (typeof bgb_version == "function" ? bgb_version() : "?"); }' +
+      ' catch (e) { __bgbR = "ERROR:" + e.message + " (line " + e.line + ")"; } __bgbR;').then(function (r) {
       if (!r || r.indexOf('OK:') !== 0) {
         status('Engine reload failed: ' + (r ? r.replace(/^ERROR:/, '') : 'no response from Illustrator'), 'err');
         return;

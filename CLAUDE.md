@@ -65,7 +65,7 @@ Illustrator:
 ## CEP panel quirks (Illustrator 31 / CEP 12)
 
 - Keep `index.html` a tiny stable loader that pulls `panel.css`, `ui.html` and `panel.js` with `?v=timestamp`; CEP caches `index.html`. Put UI changes in the other three files.
-- Engine (`host.jsx`) changes need an Illustrator restart to reload reliably.
+- Engine (`host.jsx`) changes: use the panel's reload button, which reads the file and `eval`s its text at global scope. Don't use `$.evalFile` for reloads: it caches files per session and re-runs stale code. Restarting Illustrator also works.
 - Not supported, so use custom controls: `<datalist>` suggestions, the `<input type=color>` eyedropper, pointer capture. Use plain mouse events.
 - `window.cep.fs.writeFile` is unreliable; write diagnostic files from ExtendScript (`File`) via evalScript.
 - Panels sometimes load blank on first open; close/reopen or restart Illustrator.
