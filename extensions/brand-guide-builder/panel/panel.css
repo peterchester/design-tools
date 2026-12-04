@@ -120,6 +120,8 @@
   footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg);
     border-top: 1px solid var(--line); padding: 8px 10px; }
   footer button { width: 100%; padding: 8px; }
+  footer #reload { position: absolute; right: 6px; bottom: 4px; width: auto; padding: 2px 6px; font-size: 13px; }
+  #status { padding-right: 28px; }
   .hint { color: var(--muted); font-size: 10px; margin-top: 6px; }
   #status { font-size: 11px; color: var(--muted); margin-top: 5px; min-height: 15px; }
   #status.err { color: var(--err); }

@@ -920,5 +920,19 @@
     });
   });
 
+  // Reload: re-run the build engine (host.jsx) in Illustrator, then reload the
+  // panel UI, so changes show up without restarting Illustrator.
+  $('#reload').addEventListener('click', function () {
+    var p = '';
+    try { p = decodeURI(String(cep.getSystemPath('extension') || '')).replace(/^file:\/\//, ''); } catch (e) { }
+    if (!p) { location.reload(); return; }
+    status('Reloading...');
+    host('(function () { try { $.evalFile(' + JSON.stringify(p + '/host/host.jsx') + '); return "OK"; }' +
+      ' catch (e) { return "ERROR:" + e.message + " (line " + e.line + ")"; } })()').then(function (r) {
+      if (r && r.indexOf('ERROR:') === 0) { status('Engine reload failed: ' + r.slice(6), 'err'); return; }
+      location.reload();
+    });
+  });
+
   loadFonts();
 })();
