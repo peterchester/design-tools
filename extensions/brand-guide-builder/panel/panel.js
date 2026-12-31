@@ -599,6 +599,30 @@
     });
   });
 
+  $('#loadAse').addEventListener('click', function () {
+    host('bgb_loadAse()').then(function (r) {
+      if (!r) return;                                    // dialog cancelled
+      if (r.indexOf('ERROR:') === 0) { status(r.slice(6), 'err'); return; }
+      var list = JSON.parse(r);
+      // Drop the starter palette and untouched placeholder rows, then add swatches that aren't already here
+      var starter = { 'Primary#1F3A5F': 1, 'Accent#E4572E': 1, 'Sand#F3E9DC': 1, 'Charcoal#2B2B2B': 1 };
+      state.colors = state.colors.filter(function (c) {
+        if (starter[c.name + c.hex.toUpperCase()]) return false;
+        return !(/^Color \d+$/.test(c.name) && c.hex.toUpperCase() === '#888888');
+      });
+      var have = state.colors.map(function (c) { return c.hex.toUpperCase(); });
+      var added = 0;
+      list.forEach(function (sw) {
+        if (have.indexOf(sw.hex) >= 0) return;
+        state.colors.push({ name: sw.name || 'Color ' + (state.colors.length + 1), hex: sw.hex });
+        have.push(sw.hex); added++;
+      });
+      save(); renderColors();
+      status(added ? 'Added ' + added + ' color' + (added > 1 ? 's' : '') + ' from the swatch file'
+                   : 'Those colors are already in the palette', 'ok');
+    });
+  });
+
   $('#addColor').addEventListener('click', function () {
     state.colors.push({ name: 'Color ' + (state.colors.length + 1), hex: '#888888' });
     save(); renderColors();

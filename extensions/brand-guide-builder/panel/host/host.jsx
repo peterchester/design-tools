@@ -7,7 +7,7 @@
 
 // Build number of this engine file. Set by scripts/hooks/pre-commit; must
 // match panel/build.json, or the panel reports a stale engine.
-var BGB_BUILD = '15';
+var BGB_BUILD = '16';
 
 function bgb_version() { return String(BGB_BUILD); }
 
@@ -1381,4 +1381,100 @@ function bgb_selectionColors() {
   } catch (e) {
     return 'ERROR:' + e.message;
   }
+}
+
+// Swatches from an Adobe Swatch Exchange (.ase) file: '[{"name":"...","hex":"#RRGGBB"}, ...]'
+// Returns '' when the dialog is cancelled. Groups are flattened; CMYK and Lab
+// values are converted to RGB through Illustrator's color settings.
+function bgb_loadAse() {
+  try {
+    var f = File.openDialog('Choose a swatch file (.ase)', function (x) {
+      return (x instanceof Folder) || /\.ase$/i.test(x.name);
+    });
+    if (!f) return '';
+    f.encoding = 'BINARY';
+    if (!f.open('r')) return 'ERROR:Could not open ' + f.name;
+    var s = f.read();
+    f.close();
+    return bgb_parseAse(s, f.name);
+  } catch (e) {
+    return 'ERROR:' + e.message + (e.line ? ' (line ' + e.line + ')' : '');
+  }
+}
+
+function bgb_parseAse(s, fileName) {
+  var p = 0;
+  function u8() { if (p >= s.length) throw new Error('truncated'); return s.charCodeAt(p++) & 255; }
+  function u16() { var a = u8(); return a * 256 + u8(); }
+  function u32() { var a = u16(); return a * 65536 + u16(); }
+  function f32() {
+    var b0 = u8(), b1 = u8(), b2 = u8(), b3 = u8();
+    var sign = (b0 & 128) ? -1 : 1;
+    var ex = ((b0 & 127) << 1) | (b1 >> 7);
+    var man = ((b1 & 127) * 65536) + b2 * 256 + b3;
+    if (ex === 0) return sign * man * Math.pow(2, -149);
+    if (ex === 255) return 0;
+    return sign * (1 + man / 8388608) * Math.pow(2, ex - 127);
+  }
+  function name() {
+    var n = u16(), out = '';
+    for (var i = 0; i < n; i++) { var c = u16(); if (c) out += String.fromCharCode(c); }
+    return out;
+  }
+  function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+  function hex2(v) { v = clamp(v); return (v < 16 ? '0' : '') + v.toString(16).toUpperCase(); }
+  function conv(space, vals, fallback) {
+    try {
+      var o = app.convertSampleColor(space, vals, ImageColorSpace.RGB, ColorConvertPurpose.defaultpurpose);
+      return [o[0], o[1], o[2]];
+    } catch (e) { return fallback(); }
+  }
+  function esc(t) {
+    var out = '';
+    for (var i = 0; i < t.length; i++) {
+      var c = t.charAt(i), code = t.charCodeAt(i);
+      if (c === '"' || c === '\\') out += '\\' + c;
+      else if (code < 32 || code > 126) out += '\\u' + ('000' + code.toString(16)).slice(-4);
+      else out += c;
+    }
+    return out;
+  }
+
+  if (s.substr(0, 4) !== 'ASEF') return 'ERROR:' + fileName + ' is not an Adobe Swatch Exchange (.ase) file.';
+  p = 8;                       // signature + version
+  var blocks = u32(), out = [], seen = {};
+  for (var b = 0; b < blocks && p < s.length; b++) {
+    var type = u16(), len = u32(), end = p + len;
+    if (type === 1) {          // color entry
+      var nm = name();
+      var model = s.substr(p, 4); p += 4;
+      var rgb = null, v;
+      if (model === 'RGB ') {
+        rgb = [f32() * 255, f32() * 255, f32() * 255];
+      } else if (model === 'CMYK') {
+        v = [f32() * 100, f32() * 100, f32() * 100, f32() * 100];
+        rgb = conv(ImageColorSpace.CMYK, v, function () {
+          var k = 1 - v[3] / 100;
+          return [255 * (1 - v[0] / 100) * k, 255 * (1 - v[1] / 100) * k, 255 * (1 - v[2] / 100) * k];
+        });
+      } else if (model === 'LAB ') {
+        v = [f32(), f32(), f32()];
+        if (v[0] <= 1) v[0] *= 100;
+        rgb = conv(ImageColorSpace.LAB, v, function () { var g = v[0] * 2.55; return [g, g, g]; });
+      } else if (model === 'Gray') {
+        var g = f32() * 255;
+        rgb = [g, g, g];
+      }
+      if (rgb) {
+        var h = '#' + hex2(rgb[0]) + hex2(rgb[1]) + hex2(rgb[2]);
+        if (!seen[h]) {
+          seen[h] = true;
+          out.push('{"name":"' + esc(nm) + '","hex":"' + h + '"}');
+        }
+      }
+    }
+    p = end;                   // skip group start/end blocks and any unread bytes
+  }
+  if (!out.length) return 'ERROR:No colors found in ' + fileName + '.';
+  return '[' + out.join(',') + ']';
 }

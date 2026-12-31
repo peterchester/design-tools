@@ -2,7 +2,7 @@
 
 ## 1.2.0 (in progress)
 
-- Nothing yet.
+- **Load .ase** adds colors from an Adobe Swatch Exchange file, keeping the swatch names. RGB, CMYK, Lab and gray swatches are supported; groups are flattened and duplicates skipped. Loading a file replaces the starter palette if it hasn't been edited.
 
 ## 1.1.0 (December 3, 2026)
 
